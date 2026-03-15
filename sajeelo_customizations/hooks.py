@@ -5,6 +5,12 @@ app_description = "CSS Override for Sajeelo"
 app_email = "sajeeloerp@gmail.com"
 app_license = "mit"
 
+
+
+app_include_css = "/assets/sajeelo_customizations/css/global.css"
+app_include_js = "/assets/sajeelo_customizations/js/workspace_icon.js"
+
+web_include_css = "/assets/sajeelo_customizations/css/login.css"
 # Apps
 # ------------------
 

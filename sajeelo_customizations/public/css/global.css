@@ -1,0 +1,1079 @@
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&display=swap');
+
+/* Apply Baloo 2 Bold globally */
+body, .page-head, .form-section, .form-layout, p, span, div, a, button {
+    font-family: 'Baloo 2', Arial, sans-serif !important;
+    font-weight: 700; 
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* --- Accounting Icon Alignment Fix --- */
+
+/* 1. Force the container to align items perfectly in the center */
+[item-name="Accounting"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+
+[item-name="HR"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+
+[item-name="Home"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+
+[item-name="Buying"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Selling"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Stock"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Assets"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Manufacturing"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Projects"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Quality"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Support"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Payroll"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Tools"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Users"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Website"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="CRM"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="ERPNext Settings"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Integrations"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="ERPNext Integrations"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Build"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Payables"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Receivables"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Financial Reports"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Recruitment"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Employee Lifecycle"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Performance"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Shift & Attendance"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Expense Claims"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Leaves"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Salary Payout"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Tax & Benefits"] .desk-sidebar-item {
+    display: flex !important;
+    align-items: center !important; 
+}
+[item-name="Accounting"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="HR"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Home"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Buying"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Selling"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Stock"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Assets"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Manufacturing"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Projects"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Quality"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Support"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Users"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Tools"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Payroll"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Website"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="CRM"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="ERPNext Settings"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Integrations"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="ERPNext Integrations"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Build"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Payables"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Receivables"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Financial Reports"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Recruitment"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Employee Lifecycle"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Performance"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Shift & Attendance"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Expense Claims"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Leaves"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Salary Payout"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+[item-name="Tax & Benefits"] .sidebar-item-icon {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    margin-right: 10px !important;
+    /* This ensures the container doesn't force the icon down */
+    line-height: 1 !important; 
+}
+/* 2. Hide original SVG */
+[item-name="Accounting"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="HR"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Home"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Buying"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Selling"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Stock"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Assets"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Manufacturing"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Projects"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Quality"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Support"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Payroll"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Tools"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Website"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="CRM"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Users"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="ERPNext Settings"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Integrations"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="ERPNext Integrations"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Build"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Payables"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Receivables"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Financial Reports"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Recruitment"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Employee Lifecycle"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Performance"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Shift & Attendance"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Expense Claims"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Leaves"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Salary Payout"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+[item-name="Tax & Benefits"] .sidebar-item-icon svg {
+    display: none !important; 
+}
+
+/* 3. Adjust the Icon Position */
+[item-name="Accounting"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/accounting_icon_2.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+
+[item-name="HR"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/hr_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+
+
+[item-name="Home"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/home_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Buying"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/buying_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Selling"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/selling_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+
+[item-name="Stock"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/stock_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Assets"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/assets_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Selling"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/selling_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Manufacturing"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/manufacturing_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Projects"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/projects_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Quality"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/quality_icon8f6dba.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Support"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/support_icons.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Users"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/users_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Website"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/website_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Payroll"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/payroll_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="CRM"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/crm_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Tools"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/tools_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="ERPNext Settings"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/erpnextsettings_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Integrations"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/integrations_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="ERPNext Integrations"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/erpnextintegration_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Build"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/build_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Payables"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/payables_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Receivables"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/receivable_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Financial Reports"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/financialreports_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Recruitment"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/recruitment_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Employee Lifecycle"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/employeelifecycle_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Performance"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/performance_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Shift & Attendance"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/shift&attandance_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Expense Claims"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/expenseclaim_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Leaves"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/leaves_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Salary Payout"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/salarypayout_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+[item-name="Tax & Benefits"] .sidebar-item-icon::before {
+    content: "" !important;
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    background-image: url('/files/tax&benefits_icon.png') !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    
+    /* THE FIX: Pulls the icon up to match the Baloo 2 text baseline */
+    margin-top: -6px !important; 
+}
+/* 4. Align the Label text specifically */
+[item-name="Accounting"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="HR"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Home"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Buying"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Selling"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Stock"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Assets"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Manufacturing"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Projects"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Quality"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Support"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Payroll"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Tools"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Website"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="CRM"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Users"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Payables"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Receivables"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Recruitment"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Employee Lifecycle"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Performance"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Shift & Attendance"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Expense Claims"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Leaves"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Salary Payout"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Tax & Benefits"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="ERPNext Settings"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
+[item-name="Financial Reports"] .sidebar-item-label {
+    display: flex !important;
+    align-items: center !important;
+}
