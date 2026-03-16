@@ -11,7 +11,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
             // Add PNG image
             const img = document.createElement('img');
-            img.src = '/files/accounting.png'; // or '/assets/custom_theme/images/accounting.png'
+            img.src = '/assets/sajeelo_customizations/images/files/accounting_icon.png';
             img.style.width = '24px';  // adjust size
             img.style.height = '24px';
             img.style.verticalAlign = 'middle';
