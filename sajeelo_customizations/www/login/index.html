@@ -1,0 +1,449 @@
+{% extends "templates/web.html" %} 
+{% block page_content %}
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+    /* ── BASE RESET ── */
+    *, *::before, *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Hide standard Frappe components for a clean landing page */
+    header, nav, .navbar, footer, .web-footer, .frappe-footer {
+        display: none !important;
+    }
+
+    :root {
+        --blue-primary: #31b3e5;
+        --green-primary: #86d465;
+        --text-dark: #1e293b;
+        --text-muted: #64748b;
+        --white: #ffffff;
+        --input-bg: #f8fafc;
+        --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    body {
+        min-height: 100vh;
+        font-family: "Baloo 2", system-ui, sans-serif;
+        background: radial-gradient(circle at top right, #e0f2fe, transparent),
+                    radial-gradient(circle at bottom left, #f0fdf4, transparent),
+                    #f8fafc;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        color: var(--text-dark);
+    }
+
+    /* ── LAYOUT ── */
+    .hero-wrapper {
+        display: flex;
+        width: 100%;
+        max-width: 1100px;
+        align-items: center;
+        gap: 80px;
+        animation: pageEntrance 0.8s ease-out;
+    }
+
+    @keyframes pageEntrance {
+        from { opacity: 0; transform: translateY(30px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── LEFT CONTENT ── */
+    .content-side {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+    }
+
+    .pill-badge {
+        display: inline-flex;
+        padding: 6px 18px;
+        background: var(--blue-primary);
+        color: white;
+        border-radius: 100px;
+        font-size: 14px;
+        font-weight: 700;
+        width: fit-content;
+    }
+
+    .main-heading {
+        font-size: clamp(48px, 5.5vw, 76px);
+        line-height: 1.05;
+        font-weight: 800;
+        color: #111827;
+    }
+
+    .main-heading span {
+        display: block;
+        background: linear-gradient(90deg, var(--blue-primary), var(--green-primary));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+
+    .sub-text {
+        font-size: 19px;
+        color: var(--text-muted);
+        line-height: 1.6;
+        max-width: 480px;
+    }
+
+    .stats-bar {
+        display: flex;
+        gap: 48px;
+        margin-top: 12px;
+    }
+
+    .stat-box h4 {
+        font-size: 26px;
+        font-weight: 800;
+        color: var(--blue-primary);
+        margin-bottom: 2px;
+    }
+
+    .stat-box p {
+        font-size: 13px;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+    }
+
+    /* ── LOGIN PANEL ── */
+    .login-box {
+        width: 100%;
+        max-width: 500px;
+        background: var(--white);
+        border-radius: 28px;
+        padding: 50px;
+        box-shadow: 0 25px 60px rgba(0, 0, 0, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.8);
+        position: relative;
+        margin: 0px 0px 0px 200px;
+    }
+
+    .box-header h2 {
+        font-size: 34px;
+        font-weight: 700;
+        margin-bottom: 6px;
+    }
+
+    .box-header p {
+        color: var(--text-muted);
+        margin-bottom: 36px;
+        font-size: 16px;
+    }
+
+    .input-field {
+        margin-bottom: 22px;
+    }
+
+    .label-text {
+        display: block;
+        font-size: 15px;
+        font-weight: 700;
+        margin-bottom: 8px;
+        color: #374151;
+    }
+
+    .form-input {
+        width: 100%;
+        padding: 14px 18px;
+        background: var(--input-bg);
+        border: 2px solid #f1f5f9;
+        border-radius: 14px;
+        font-family: inherit;
+        font-size: 15px;
+        transition: var(--transition);
+    }
+
+    .form-input:focus {
+        outline: none;
+        border-color: var(--blue-primary);
+        background: white;
+        box-shadow: 0 0 0 4px rgba(49, 179, 229, 0.08);
+    }
+
+    .pass-container {
+        position: relative;
+    }
+
+    .toggle-eye {
+        position: absolute;
+        right: 16px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: none;
+        border: none;
+        color: #94a3b8;
+        cursor: pointer;
+        padding: 4px;
+    }
+
+    .action-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 30px;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    .link-blue {
+        color: var(--blue-primary);
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        background: none;
+        border: none;
+        font-family: inherit;
+    }
+
+    .submit-trigger {
+        width: 100%;
+        padding: 18px;
+        background: linear-gradient(100deg, var(--blue-primary) 0%, var(--green-primary) 100%);
+        color: white;
+        border: none;
+        border-radius: 14px;
+        font-size: 17px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: var(--transition);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        box-shadow: 0 10px 25px rgba(134, 212, 101, 0.25);
+    }
+
+    .submit-trigger:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 15px 30px rgba(134, 212, 101, 0.35);
+        filter: brightness(1.05);
+    }
+
+    .submit-trigger:active {
+        transform: translateY(0);
+    }
+
+    .switch-view {
+        text-align: center;
+        margin-top: 28px;
+        font-size: 14px;
+        color: var(--text-muted);
+    }
+
+    .error-feedback {
+        color: #ef4444;
+        font-size: 13.5px;
+        margin-top: 12px;
+        text-align: center;
+        min-height: 20px;
+        font-weight: 600;
+    }
+
+    /* ── MOBILE ADAPTATION ── */
+    @media (max-width: 960px) {
+        .hero-wrapper {
+            flex-direction: column;
+            text-align: center;
+            gap: 50px;
+        }
+        .content-side {
+            align-items: center;
+        }
+        .stats-bar {
+            justify-content: center;
+        }
+    }
+</style>
+
+<div class="hero-wrapper">
+    <div class="content-side">
+        <div class="pill-badge">Cloud ERP — Made Simple</div>
+        <h1 class="main-heading">
+            Run Your<br>Business<br><span>Effortlessly</span>
+        </h1>
+        <p class="sub-text">
+            Sajeelo brings invoicing, inventory, HR, and accounting into one beautifully simple platform — so you can focus on growing.
+        </p>
+        
+        <div class="stats-bar">
+            <div class="stat-box">
+                <h4>500+</h4>
+                <p>Businesses</p>
+            </div>
+            <div class="stat-box">
+                <h4>99.9%</h4>
+                <p>Uptime</p>
+            </div>
+            <div class="stat-box">
+                <h4>4.9★</h4>
+                <p>Rating</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="login-box">
+        <div id="view-login">
+            <div class="box-header">
+                <h2>Welcome Back</h2>
+                <p>Sign in to your Sajeelo account.</p>
+            </div>
+
+            <div class="input-field">
+                <label class="label-text" for="login_email">Email</label>
+                <input type="text" id="login_email" class="form-input" placeholder="you@company.com">
+            </div>
+
+            <div class="input-field">
+                <label class="label-text" for="login_password">Password</label>
+                <div class="pass-container">
+                    <input type="password" id="login_password" class="form-input" placeholder="••••••••">
+                    <button class="toggle-eye" type="button" onclick="handleTogglePass()">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="action-row">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer">
+                    <input type="checkbox" style="width:16px; height:16px; accent-color: var(--blue-primary);"> Remember me
+                </label>
+                <button class="link-blue" onclick="toggleView('forgot')">Forgot password?</button>
+            </div>
+
+            <button class="submit-trigger" id="btn-login-main" onclick="handleLogin()">
+                Sign In <span style="font-size:20px">→</span>
+            </button>
+
+            <p id="login-error-msg" class="error-feedback"></p>
+
+            <div class="switch-view">
+                Don't have an account? <a href="#" class="link-blue">Create one</a>
+            </div>
+        </div>
+
+        <div id="view-forgot" style="display:none">
+            <div class="box-header">
+                <h2>Reset Password</h2>
+                <p>Enter your email to receive a recovery link.</p>
+            </div>
+            <div class="input-field">
+                <label class="label-text" for="forgot_email">Email Address</label>
+                <input type="email" id="forgot_email" class="form-input" placeholder="your-email@provider.com">
+            </div>
+            <button class="submit-trigger" onclick="handleReset()">Send Reset Link</button>
+            <p id="forgot-error-msg" class="error-feedback"></p>
+            <div class="switch-view">
+                <button class="link-blue" onclick="toggleView('login')">← Back to Login</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    /* ── UI HELPERS ── */
+    function handleTogglePass() {
+        const input = document.getElementById("login_password");
+        input.type = input.type === "password" ? "text" : "password";
+    }
+
+    function toggleView(view) {
+        const login = document.getElementById("view-login");
+        const forgot = document.getElementById("view-forgot");
+        if (view === 'forgot') {
+            login.style.display = 'none';
+            forgot.style.display = 'block';
+        } else {
+            login.style.display = 'block';
+            forgot.style.display = 'none';
+        }
+    }
+
+    /* ── AUTHENTICATION LOGIC ── */
+    function handleLogin() {
+        const usr = document.getElementById("login_email").value.trim();
+        const pwd = document.getElementById("login_password").value;
+        const err = document.getElementById("login-error-msg");
+        const btn = document.getElementById("btn-login-main");
+
+        if (!usr || !pwd) {
+            err.innerText = "Please enter both credentials.";
+            return;
+        }
+
+        err.innerText = "";
+        btn.innerHTML = "Authenticating...";
+        btn.style.opacity = "0.7";
+        btn.disabled = true;
+
+        fetch("/api/method/login", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-Frappe-CSRF-Token": (typeof frappe !== "undefined") ? frappe.csrf_token : ""
+            },
+            body: new URLSearchParams({ usr, pwd })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.message === "Logged In") {
+                window.location.href = "/app";
+            } else {
+                throw new Error();
+            }
+        })
+        .catch(() => {
+            err.innerText = "Invalid User ID or Password.";
+            btn.innerHTML = 'Sign In <span style="font-size:20px">→</span>';
+            btn.style.opacity = "1";
+            btn.disabled = false;
+        });
+    }
+
+    function handleReset() {
+        const email = document.getElementById("forgot_email").value.trim();
+        const err = document.getElementById("forgot-error-msg");
+
+        if (!email) {
+            err.innerText = "Email is required.";
+            return;
+        }
+
+        fetch("/api/method/frappe.core.doctype.user.user.reset_password", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ user: email })
+        })
+        .then(() => {
+            err.style.color = "#10b981";
+            err.innerText = "If an account exists, a link has been sent.";
+        })
+        .catch(() => {
+            err.innerText = "Error sending reset link.";
+        });
+    }
+
+    /* Enter key support */
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            if (document.getElementById("view-login").style.display !== 'none') handleLogin();
+            else handleReset();
+        }
+    });
+</script>
+
+{% endblock %}

@@ -1,11 +1,11 @@
 [
  {
   "address": null,
-  "app_logo": "/files/Sajeelo Text.png",
+  "app_logo": "/assets/sajeelo_customizations/images/files/Sajeelo Text.png",
   "app_name": "Sajeelo",
   "auto_account_deletion": 72,
   "banner_html": null,
-  "banner_image": "/files/Sajeelo logo with text.png",
+  "banner_image": "/assets/sajeelo_customizations/images/files/Sajeelo logo with text.png",
   "brand_html": null,
   "call_to_action": null,
   "call_to_action_url": null,
@@ -15,7 +15,7 @@
   "doctype": "Website Settings",
   "enable_google_indexing": 0,
   "enable_view_tracking": 0,
-  "favicon": "/files/Sajeelo Logo1dc5d2.png",
+  "favicon": "/assets/sajeelo_customizations/images/files/Sajeelo Logo1dc5d2.png",
   "footer_items": [],
   "footer_logo": null,
   "footer_powered": "Powered by Sajeelo Solutions",
@@ -39,7 +39,7 @@
   "show_account_deletion_link": 0,
   "show_footer_on_login": 1,
   "show_language_picker": 0,
-  "splash_image": "/files/splash logo.png",
+  "splash_image": "/assets/sajeelo_customizations/images/files/splash logo.png",
   "subdomain": null,
   "title_prefix": "Sajeelo",
   "top_bar_items": [
@@ -54,7 +54,6 @@
     "url": "/all-products"
    }
   ],
-  "website_theme": "Sajeelo",
   "website_theme_image_link": null
  }
 ]

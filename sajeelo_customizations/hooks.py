@@ -10,11 +10,9 @@ app_license = "mit"
 app_include_css = "/assets/sajeelo_customizations/css/global.css"
 app_include_js = "/assets/sajeelo_customizations/js/workspace_icon.js"
 
-web_include_css = "/assets/sajeelo_customizations/css/login.css"
 
 fixtures = [
     {"dt": "Website Settings", "filters": []},
-    # {"dt": "Website Theme", "filters": []},
     {"dt": "System Settings", "filters": []},
 ]
 # Apps

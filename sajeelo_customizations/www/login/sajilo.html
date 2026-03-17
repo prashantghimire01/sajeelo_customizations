@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sajeelo Hero</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #000000;
+      --text-muted: #6b7280;
+      --blue: #31b3e5;
+      --green: #86d465;
+      --max-width: 1440px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background: var(--bg);
+      color: #000000;
+      font-family: "Baloo 2", system-ui, sans-serif;
+    }
+
+    body {
+      overflow-x: hidden;
+    }
+
+    .hero {
+      min-height: 100vh;
+      background: #000;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+    }
+
+    .hero__inner {
+      width: min(100%, var(--max-width));
+      padding: clamp(20px, 2vw, 32px);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: fit-content;
+      padding: clamp(10px, 1vw, 14px) clamp(22px, 2vw, 34px);
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2eb3e7 0%, #86d465 100%);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: clamp(1.1rem, 1.5vw, 2.15rem);
+      line-height: 1;
+      letter-spacing: 0.01em;
+      margin-bottom: 20px;
+    }
+
+    .spacer {
+      flex: 1;
+      min-height: clamp(140px, 28vh, 420px);
+    }
+
+    .headline {
+      font-size: clamp(4.6rem, 12vw, 11rem);
+      line-height: 1.05;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: clamp(18px, 2vw, 28px);
+      padding-bottom: 0.08em;
+      padding-right: 0.08em;
+      background: linear-gradient(90deg, #2eb3e7 0%, #58c7ba 48%, #86d465 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      display: inline-block;
+      max-width: 100%;
+      word-break: break-word;
+    }
+
+    .subtext {
+      max-width: 1240px;
+      color: #6b7280;
+      font-size: clamp(1.35rem, 2.3vw, 3rem);
+      line-height: 1.08;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: clamp(42px, 6vw, 80px);
+    }
+
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: clamp(28px, 5vw, 84px);
+      padding-bottom: clamp(10px, 2vw, 24px);
+    }
+
+    .stat {
+      min-width: 180px;
+    }
+
+    .stat__value {
+      display: flex;
+      align-items: center;
+      gap: 0.18em;
+      font-size: clamp(3rem, 5vw, 5.6rem);
+      line-height: 1.1;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      background: linear-gradient(90deg, #2eb3e7 0%, #61ccb2 55%, #86d465 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      width: fit-content;
+    }
+
+    .stat__label {
+      color: #7b818c;
+      font-size: clamp(1.2rem, 1.7vw, 2rem);
+      line-height: 1;
+      font-weight: 700;
+      margin-top: 6px;
+    }
+
+    .star {
+      display: inline-block;
+      transform: translateY(-0.03em);
+    }
+
+    @media (max-width: 900px) {
+      .hero__inner {
+        min-height: auto;
+      }
+
+      .spacer {
+        min-height: 16vh;
+      }
+
+      .subtext {
+        max-width: 100%;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .badge {
+        margin-bottom: 40px;
+      }
+
+      .headline {
+        font-size: clamp(3.4rem, 18vw, 5.8rem);
+        line-height: 0.92;
+      }
+
+      .subtext {
+        font-size: clamp(1.1rem, 5.8vw, 1.8rem);
+        line-height: 1.12;
+      }
+
+      .stats {
+        gap: 22px 28px;
+      }
+
+      .stat {
+        min-width: calc(50% - 14px);
+      }
+
+      .stat__value {
+        font-size: clamp(2.3rem, 12vw, 3.6rem);
+      }
+
+      .stat__label {
+        font-size: clamp(1rem, 4.4vw, 1.3rem);
+      }
+    }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <div class="hero__inner">
+      <div class="badge">Cloud ERP - Made Simple</div>
+
+      
+
+      <h1 class="headline-top" style="font-size:clamp(3rem,8vw,7rem);font-weight:800;line-height:0.95;margin-bottom:10px;">Run Your Business</h1>
+
+      <h1 class="headline">Effortlessly</h1>
+
+      <p class="subtext">
+        Sajeelo brings invoicing, inventory, HR and accounting into one beautifully simple
+        platform - so you can focus on growing
+      </p>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat__value">500+</div>
+          <div class="stat__label">Businesses</div>
+        </div>
+
+        <div class="stat">
+          <div class="stat__value">99.9%</div>
+          <div class="stat__label">Uptime</div>
+        </div>
+
+        <div class="stat">
+          <div class="stat__value">4.9 
+            <svg class="star" viewBox="0 0 24 24" width="0.8em" height="0.8em" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="starGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#2eb3e7"/>
+                  <stop offset="100%" stop-color="#86d465"/>
+                </linearGradient>
+              </defs>
+              <path fill="url(#starGrad)" d="M12 2l2.9 6.2 6.8.6-5.1 4.5 1.5 6.7L12 16.9 5.9 20l1.5-6.7L2.3 8.8l6.8-.6L12 2z"/>
+            </svg>
+          </div>
+          <div class="stat__label">Rating</div>
+        </div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>
