@@ -47,7 +47,7 @@
         width: 100%;
         max-width: 1100px;
         align-items: center;
-        gap: 80px;
+        gap: 250px;
         animation: pageEntrance 0.8s ease-out;
     }
 
@@ -66,69 +66,96 @@
 
     .pill-badge {
         display: inline-flex;
-        padding: 6px 18px;
-        background: var(--blue-primary);
-        color: white;
-        border-radius: 100px;
-        font-size: 14px;
-        font-weight: 700;
+        align-items: center;
+        justify-content: center;
         width: fit-content;
+        padding: clamp(8px, 0.8vw, 12px) clamp(18px, 1.6vw, 28px);
+        border-radius: 999px;
+        background: linear-gradient(90deg, #2eb3e7 0%, #86d465 100%);
+        color: #ffffff;
+        font-weight: 700;
+        font-size: clamp(0.85rem, 1.2vw, 1.3rem);
+        line-height: 1;
+        letter-spacing: 0.01em;
+    }
+
+    .heading-top {
+        font-size: clamp(2.2rem, 4.5vw, 4rem);
+        font-weight: 800;
+        line-height: 0.95;
+        color: #111827;
+        margin-bottom: 4px;
     }
 
     .main-heading {
-        font-size: clamp(48px, 5.5vw, 76px);
-        line-height: 1.05;
+        font-size: clamp(3rem, 6.5vw, 5.5rem);
+        line-height: 1.0;
         font-weight: 800;
-        color: #111827;
-    }
-
-    .main-heading span {
-        display: block;
-        background: linear-gradient(90deg, var(--blue-primary), var(--green-primary));
+        letter-spacing: -0.02em;
+        padding-bottom: 0.06em;
+        background: linear-gradient(90deg, #2eb3e7 0%, #58c7ba 48%, #86d465 100%);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
+        background-clip: text;
+        display: inline-block;
     }
 
     .sub-text {
-        font-size: 19px;
+        font-size: clamp(1rem, 1.5vw, 1.5rem);
         color: var(--text-muted);
-        line-height: 1.6;
+        line-height: 1.15;
+        font-weight: 700;
+        letter-spacing: -0.01em;
         max-width: 480px;
     }
 
     .stats-bar {
         display: flex;
-        gap: 48px;
+        flex-wrap: wrap;
+        gap: clamp(20px, 3.5vw, 56px);
         margin-top: 12px;
     }
 
-    .stat-box h4 {
-        font-size: 26px;
+    .stat-box .stat-value {
+        display: flex;
+        align-items: center;
+        gap: 0.15em;
+        font-size: clamp(1.8rem, 3vw, 3rem);
         font-weight: 800;
-        color: var(--blue-primary);
-        margin-bottom: 2px;
+        letter-spacing: -0.03em;
+        background: linear-gradient(90deg, #2eb3e7 0%, #61ccb2 55%, #86d465 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        width: fit-content;
+        line-height: 1.1;
     }
 
-    .stat-box p {
-        font-size: 13px;
-        color: var(--text-muted);
-        text-transform: uppercase;
-        font-weight: 600;
-        letter-spacing: 0.05em;
+    .stat-box .stat-label {
+        font-size: clamp(0.85rem, 1.1vw, 1.1rem);
+        color: #7b818c;
+        font-weight: 700;
+        margin-top: 4px;
+    }
+
+    .star-icon {
+        display: inline-block;
+        transform: translateY(-0.03em);
     }
 
     /* ── LOGIN PANEL ── */
     .login-box {
         width: 100%;
-        max-width: 500px;
+        max-width: 580px;
         background: var(--white);
         border-radius: 28px;
-        padding: 50px;
+        padding: 28px 50px;
         box-shadow: 0 25px 60px rgba(0, 0, 0, 0.06);
         border: 1px solid rgba(255, 255, 255, 0.8);
         position: relative;
-        margin: 0px 0px 0px 200px;
+        margin: 0px 0px 0px 8px;
     }
+    
 
     .box-header h2 {
         font-size: 34px;
@@ -138,7 +165,7 @@
 
     .box-header p {
         color: var(--text-muted);
-        margin-bottom: 36px;
+        margin-bottom: 10px;
         font-size: 16px;
     }
 
@@ -148,20 +175,20 @@
 
     .label-text {
         display: block;
-        font-size: 15px;
+        font-size: 16px;
         font-weight: 700;
-        margin-bottom: 8px;
+        margin-bottom: 10px;
         color: #374151;
     }
 
     .form-input {
         width: 100%;
-        padding: 14px 18px;
+        padding: 16px 22px;
         background: var(--input-bg);
         border: 2px solid #f1f5f9;
         border-radius: 14px;
         font-family: inherit;
-        font-size: 15px;
+        font-size: 16px;
         transition: var(--transition);
     }
 
@@ -237,7 +264,7 @@
 
     .switch-view {
         text-align: center;
-        margin-top: 28px;
+        /* margin-top: 28px; */
         font-size: 14px;
         color: var(--text-muted);
     }
@@ -270,25 +297,36 @@
 <div class="hero-wrapper">
     <div class="content-side">
         <div class="pill-badge">Cloud ERP — Made Simple</div>
-        <h1 class="main-heading">
-            Run Your<br>Business<br><span>Effortlessly</span>
-        </h1>
+        <div>
+            <h1 class="heading-top">Run Your Business</h1>
+            <h1 class="main-heading">Effortlessly</h1>
+        </div>
         <p class="sub-text">
-            Sajeelo brings invoicing, inventory, HR, and accounting into one beautifully simple platform — so you can focus on growing.
+            Sajeelo brings invoicing, inventory, HR and accounting into one beautifully simple platform — so you can focus on growing.
         </p>
-        
+
         <div class="stats-bar">
             <div class="stat-box">
-                <h4>500+</h4>
-                <p>Businesses</p>
+                <div class="stat-value">500+</div>
+                <div class="stat-label">Businesses</div>
             </div>
             <div class="stat-box">
-                <h4>99.9%</h4>
-                <p>Uptime</p>
+                <div class="stat-value">99.9%</div>
+                <div class="stat-label">Uptime</div>
             </div>
             <div class="stat-box">
-                <h4>4.9★</h4>
-                <p>Rating</p>
+                <div class="stat-value">4.9
+                    <svg class="star-icon" viewBox="0 0 24 24" width="0.75em" height="0.75em" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="starGrad" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0%" stop-color="#2eb3e7"/>
+                                <stop offset="100%" stop-color="#86d465"/>
+                            </linearGradient>
+                        </defs>
+                        <path fill="url(#starGrad)" d="M12 2l2.9 6.2 6.8.6-5.1 4.5 1.5 6.7L12 16.9 5.9 20l1.5-6.7L2.3 8.8l6.8-.6L12 2z"/>
+                    </svg>
+                </div>
+                <div class="stat-label">Rating</div>
             </div>
         </div>
     </div>
