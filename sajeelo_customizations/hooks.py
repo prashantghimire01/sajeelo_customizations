@@ -7,13 +7,25 @@ app_license = "mit"
 
 
 
-app_include_css = "/assets/sajeelo_customizations/css/global.css"
-app_include_js = "/assets/sajeelo_customizations/js/workspace_icon.js"
+app_include_css = [
+	"/assets/sajeelo_customizations/css/global.css",
+	"/assets/sajeelo_customizations/css/filter_sidebar.css",
+]
+app_include_js = [
+	"/assets/sajeelo_customizations/js/workspace_icon.js",
+	"/assets/sajeelo_customizations/js/document_ai_autofill.js",
+]
+
+doctype_js = {"DocType": "public/js/doctype_ai_generator.js"}
 
 
 fixtures = [
     {"dt": "Website Settings", "filters": []},
     {"dt": "System Settings", "filters": []},
+    {
+        "dt": "Translation",
+        "filters": [["source_text", "in", ["Frappe Light", "Timeless Night"]]],
+    },
 ]
 # Apps
 # ------------------

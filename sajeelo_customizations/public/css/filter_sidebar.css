@@ -1,0 +1,134 @@
+/* List view filter sidebar — pages with data-page-route starting with List/ */
+
+.page-container[data-page-route^="List/"] .layout-side-section {
+    background-color: #f9f9f9;
+    border-radius: 0 12px 12px 0;
+    padding-right: 20px;
+    padding-top: 8px;
+    padding-bottom: 16px;
+}
+
+.list-sidebar {
+    background-color: transparent;
+}
+
+.list-sidebar .sidebar-section {
+    margin-bottom: 24px;
+}
+
+/* Section titles: Filter By, Save Filter, etc. */
+.list-sidebar .sidebar-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #1d2129;
+    letter-spacing: 0.01em;
+    margin-bottom: 10px;
+}
+
+.list-sidebar .sidebar-label .icon,
+.list-sidebar .sidebar-label .es-icon {
+    --icon-stroke: #6b7280;
+}
+
+/* Teal action links */
+.list-sidebar .sidebar-action a,
+.list-sidebar .add-group-by,
+.list-sidebar .list-tag-preview,
+.list-sidebar .saved-filters-preview {
+    color: #1ba8c4 !important;
+    font-weight: 600;
+    font-size: 13px;
+    text-decoration: none;
+}
+
+.list-sidebar .sidebar-action a:hover,
+.list-sidebar .add-group-by:hover,
+.list-sidebar .list-tag-preview:hover,
+.list-sidebar .saved-filters-preview:hover {
+    color: #1589a3 !important;
+    text-decoration: none;
+}
+
+/* Dropdown triggers: Assigned To, Created By, Tags — white pill, light border */
+.list-sidebar .list-sidebar-button {
+    width: 100%;
+    background-color: #fff !important;
+    border: 1px solid #e8e8e8 !important;
+    border-radius: 999px !important;
+    color: #374151 !important;
+    font-weight: 600;
+    font-size: 13px;
+    box-shadow: none;
+    min-height: 36px;
+    align-items: center;
+}
+
+.list-sidebar .list-sidebar-button:hover,
+.list-sidebar .list-sidebar-button:focus {
+    background-color: #fff !important;
+    border-color: #d1d5db !important;
+    color: #111827 !important;
+}
+
+.list-sidebar .list-sidebar-button .icon,
+.list-sidebar .list-sidebar-button .es-icon,
+.list-sidebar .list-sidebar-button svg {
+    --icon-stroke: #6b7280;
+    flex-shrink: 0;
+}
+
+/* Filter name + saved filter row */
+.list-sidebar .list-filters .input-area .form-control,
+.list-sidebar .list-filters input[type="text"],
+.list-sidebar .list-filters input.input-xs {
+    background-color: #fff !important;
+    border: 1px solid #e5e7eb !important;
+    border-radius: 999px !important;
+    padding: 8px 14px !important;
+    font-size: 13px;
+    box-shadow: none;
+}
+
+.list-sidebar .list-filters .input-area .form-control:focus,
+.list-sidebar .list-filters input[type="text"]:focus {
+    border-color: #1ba8c4 !important;
+    box-shadow: 0 0 0 2px rgba(27, 168, 196, 0.15);
+    outline: none;
+}
+
+.list-sidebar .list-filters .filter-pill {
+    border-radius: 999px !important;
+    border: 1px solid #e8e8e8 !important;
+    background-color: #fff !important;
+}
+
+.list-sidebar .group-by-field.list-link {
+    margin-top: 8px;
+}
+
+.list-sidebar .list-link:first-of-type {
+    margin-top: 0;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Dark theme                                                                 */
+/* -------------------------------------------------------------------------- */
+[data-theme="dark"] .page-container[data-page-route^="List/"] .layout-side-section {
+    background-color: var(--subtle-accent);
+}
+
+[data-theme="dark"] .list-sidebar .sidebar-label {
+    color: var(--text-color);
+}
+
+[data-theme="dark"] .list-sidebar .list-sidebar-button {
+    background-color: var(--control-bg) !important;
+    border-color: var(--border-color) !important;
+    color: var(--text-color) !important;
+}
+
+[data-theme="dark"] .list-sidebar .list-filters .form-control,
+[data-theme="dark"] .list-sidebar .list-filters input[type="text"] {
+    background-color: var(--control-bg) !important;
+    border-color: var(--border-color) !important;
+}

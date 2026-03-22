@@ -8,6 +8,84 @@ body, .page-head, .form-section, .form-layout, p, span, div, a, button {
     line-height: 1.5;
 }
 
+/* Desk page shell */
+.content.page-container {
+    background-color: #F5F7F9;
+}
+
+[data-theme="dark"] .content.page-container {
+    background-color: #000;
+}
+
+/* --- Primary button: brand gradient (Desk + website) --- */
+:root {
+    --sajeelo-btn-primary-gradient: linear-gradient(to right, #63b3d9, #98d17c);
+    --sajeelo-btn-primary-gradient-emphasis: linear-gradient(to right, #5299b8, #82b86a);
+    --sajeelo-btn-primary-icon-fill: #7ec2ab;
+}
+
+.btn.btn-primary,
+div#driver-popover-item .driver-popover-footer button.driver-next-btn {
+    background: var(--sajeelo-btn-primary-gradient) !important;
+    background-color: transparent !important;
+    color: #fff !important;
+    border-color: transparent !important;
+    --icon-stroke: currentColor;
+    --icon-fill-bg: var(--sajeelo-btn-primary-icon-fill);
+}
+
+.btn.btn-primary:hover,
+.btn.btn-primary:focus,
+.btn.btn-primary.focus,
+div#driver-popover-item .driver-popover-footer button.driver-next-btn:hover,
+div#driver-popover-item .driver-popover-footer button.driver-next-btn:focus,
+div#driver-popover-item .driver-popover-footer button.focus.driver-next-btn {
+    background: var(--sajeelo-btn-primary-gradient-emphasis) !important;
+    background-color: transparent !important;
+    color: #fff !important;
+    border-color: transparent !important;
+}
+
+.btn.btn-primary:focus-visible,
+div#driver-popover-item .driver-popover-footer button.driver-next-btn:focus-visible {
+    background: var(--sajeelo-btn-primary-gradient-emphasis) !important;
+    background-color: transparent !important;
+    color: #fff !important;
+    border-color: transparent !important;
+}
+
+.btn.btn-primary:active,
+.btn.btn-primary.active,
+.btn.btn-primary:not(:disabled):not(.disabled):active,
+.show > .btn.btn-primary.dropdown-toggle,
+div#driver-popover-item .driver-popover-footer button.driver-next-btn:active,
+div#driver-popover-item .driver-popover-footer button.driver-next-btn:not(:disabled):not(.disabled):active,
+div#driver-popover-item .driver-popover-footer button.active.driver-next-btn {
+    background: var(--sajeelo-btn-primary-gradient-emphasis) !important;
+    background-color: transparent !important;
+    color: #fff !important;
+    border-color: transparent !important;
+}
+
+[data-theme="dark"] .btn.btn-primary:active,
+[data-theme="dark"] .btn.btn-primary.active,
+[data-theme="dark"] div#driver-popover-item .driver-popover-footer button.driver-next-btn:active {
+    background: var(--sajeelo-btn-primary-gradient-emphasis) !important;
+    background-color: transparent !important;
+    color: #fff !important;
+}
+
+.btn.btn-primary:disabled,
+.btn.btn-primary.disabled,
+div#driver-popover-item .driver-popover-footer button.driver-next-btn:disabled,
+div#driver-popover-item .driver-popover-footer button.disabled.driver-next-btn {
+    background: var(--sajeelo-btn-primary-gradient) !important;
+    background-color: transparent !important;
+    color: #fff !important;
+    border-color: transparent !important;
+    opacity: 0.65;
+}
+
 /* --- Accounting Icon Alignment Fix --- */
 
 /* 1. Force the container to align items perfectly in the center */

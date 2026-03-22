@@ -1,0 +1,30 @@
+[
+ {
+  "name": "sajeelo-ts-frappe-light-en",
+  "owner": "Administrator",
+  "creation": "2025-01-01 00:00:00.000000",
+  "modified": "2025-01-01 00:00:00.000000",
+  "modified_by": "Administrator",
+  "docstatus": 0,
+  "doctype": "Translation",
+  "language": "en",
+  "source_text": "Frappe Light",
+  "translated_text": "Sajeelo Light",
+  "context": null,
+  "contributed": 0
+ },
+ {
+  "name": "sajeelo-ts-timeless-night-en",
+  "owner": "Administrator",
+  "creation": "2025-01-01 00:00:00.000000",
+  "modified": "2025-01-01 00:00:00.000000",
+  "modified_by": "Administrator",
+  "docstatus": 0,
+  "doctype": "Translation",
+  "language": "en",
+  "source_text": "Timeless Night",
+  "translated_text": "Sajeelo Night",
+  "context": null,
+  "contributed": 0
+ }
+]
