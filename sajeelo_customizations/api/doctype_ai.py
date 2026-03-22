@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from typing import Any
 
 import frappe
@@ -124,6 +125,119 @@ ALLOWED_FIELD_KEYS = {
 	"length",
 	"precision",
 }
+
+LAYOUT_FIELDTYPES = {"Section Break", "Column Break", "Tab Break"}
+
+MAX_REFERENCE_DOCTYPES = 20
+
+_AT_REFERENCE_RE = re.compile(r"@\[([^\]]+?)(?:\.([^\]]+?))?\]")
+
+PASS1_SYSTEM_PROMPT = (
+	"You are an expert Frappe/ERPNext architect. You analyze user requirements and plan DocType structures.\n\n"
+	"You are given:\n"
+	"1. A user's description of the DocType they want to create\n"
+	"2. A catalog of all existing modules and DocTypes in their ERP system\n\n"
+	"Your task:\n"
+	"- Analyze the user's requirements\n"
+	"- Identify which existing DocTypes should be referenced (for Link/Table fields)\n"
+	"- Determine if any new child table DocTypes need to be created\n"
+	"- Suggest which module to use (prefer existing modules when appropriate)\n\n"
+	"IMPORTANT:\n"
+	"- Only reference DocTypes that EXIST in the provided catalog\n"
+	"- For child tables, only suggest creating new ones if no suitable existing one exists\n"
+	"- Keep the plan practical and production-ready\n\n"
+	"Return a JSON object with this exact structure:\n"
+	"{\n"
+	'  "plan": {\n'
+	'    "summary": "A clear natural-language explanation of the plan for a non-technical user.",\n'
+	'    "module": "The module name to use",\n'
+	'    "module_exists": true or false,\n'
+	'    "referenced_doctypes": [\n'
+	'      {"name": "Exact DocType name from catalog", "reason": "Why this DocType is referenced"}\n'
+	"    ],\n"
+	'    "child_tables_needed": [\n'
+	'      {"name": "Name for the new child table", "purpose": "What rows in this table represent"}\n'
+	"    ],\n"
+	'    "key_fields_planned": [\n'
+	'      "field_name (FieldType) - brief description"\n'
+	"    ]\n"
+	"  }\n"
+	"}"
+)
+
+PASS2_SYSTEM_PROMPT = (
+	"You are an expert Frappe/ERPNext developer. You generate complete DocType schemas.\n\n"
+	"You are given:\n"
+	"1. A confirmed plan from the planning phase\n"
+	"2. Detailed field metadata for referenced existing DocTypes\n"
+	"3. The user's original requirements via conversation history\n\n"
+	"Rules:\n"
+	"- fieldnames must be snake_case using only lowercase letters, numbers, and underscores\n"
+	"- fieldnames and labels must be unique within each DocType\n"
+	"- Labels must NOT contain '&' or '/' characters — use 'and' or 'or' instead\n"
+	"- Include layout fields (Section Break, Column Break, Tab Break) for good form structure\n"
+	"- Section Break and Tab Break labels should describe the section (e.g. 'Details', 'Pricing')\n"
+	"- Column Break labels must describe the group of fields they contain (e.g. 'Contact Info', "
+	"'Dates'), NEVER leave them as just 'Column Break' — that looks unprofessional\n"
+	"- For Link fields, options must be an existing DocType name from the references or "
+	"standard Frappe DocTypes (User, Role, Currency, Country, etc.)\n"
+	"- For Table fields, options must be a child DocType name (existing or from child_tables_needed)\n"
+	"- For Select fields, options should be newline-separated values\n"
+	'- fetch_from format: "link_fieldname.source_fieldname"\n'
+	"- Child table DocTypes should only use simple field types or Link to well-known standard DocTypes\n"
+	"- Keep the schema production-ready and practical\n\n"
+	"IMPORTANT autoname rules — NEVER use 'format:' prefix, it is deprecated. Use one of these:\n"
+	'- "autoincrement" for numeric IDs\n'
+	'- "hash" for hash-based names\n'
+	'- "field:fieldname" to use a specific field value as the name\n'
+	'- "naming_series" if you add a Naming Series field\n'
+	'- "prompt" to ask the user for a name\n'
+	'- A series pattern directly like "PREFIX-.#####"\n\n'
+	"Return a JSON object with this exact structure:\n"
+	"{\n"
+	'  "schema": {\n'
+	'    "summary": "A detailed natural-language description of the complete schema.",\n'
+	'    "module": "module name",\n'
+	'    "main_doctype": {\n'
+	'      "description": "DocType description",\n'
+	'      "autoname": "naming pattern e.g. field:title or autoincrement or PREFIX-.#####",\n'
+	'      "issingle": false,\n'
+	'      "istable": false,\n'
+	'      "is_submittable": false,\n'
+	'      "quick_entry": false,\n'
+	'      "track_changes": true,\n'
+	'      "allow_rename": false,\n'
+	'      "fields": [{"label":"...","fieldtype":"...","fieldname":"...","options":"...",...}]\n'
+	"    },\n"
+	'    "child_doctypes": [\n'
+	'      {"name": "Child Table Name", "description": "...", "fields": [same structure]}\n'
+	"    ]\n"
+	"  }\n"
+	"}"
+)
+
+REVISION_PLAN_PROMPT = (
+	"You are revising a DocType creation plan based on user feedback.\n\n"
+	"The current plan, system catalog, and conversation history are provided. "
+	"Apply the user's requested changes and return an updated plan.\n"
+	"Only reference DocTypes that exist in the system catalog.\n\n"
+	"Return a JSON object with the same structure:\n"
+	'{"plan": {"summary": "...", "module": "...", "module_exists": true/false, '
+	'"referenced_doctypes": [...], "child_tables_needed": [...], "key_fields_planned": [...]}}'
+)
+
+REVISION_SCHEMA_PROMPT = (
+	"You are revising a complete DocType schema based on user feedback.\n\n"
+	"The current schema and conversation history are provided. "
+	"Apply the user's requested changes and return an updated schema.\n"
+	"Rules: fieldnames must be snake_case (lowercase, numbers, underscores only), "
+	"fieldnames and labels must be unique, labels must NOT contain '&' or '/' characters, "
+	"Column Break labels must describe the fields they contain (never just 'Column Break'), "
+	"NEVER use 'format:' prefix for autoname (use field:, autoincrement, hash, or series pattern), "
+	"only reference existing DocTypes for Link/Table fields.\n\n"
+	"Return a JSON object with the same structure:\n"
+	'{"schema": {"summary": "...", "module": "...", "main_doctype": {...}, "child_doctypes": [...]}}'
+)
 
 
 EXTRACTION_OUTPUT_SCHEMA: dict[str, Any] = {
@@ -367,10 +481,19 @@ def _parse_possible_json(value: str) -> Any:
 		return None
 
 
+def _clean_fieldname(raw: str) -> str:
+	"""Force a string into a valid Frappe fieldname (lowercase snake_case, no special chars)."""
+	cleaned = raw.replace("&", "_and_").replace("-", "_").replace("/", "_or_")
+	cleaned = re.sub(r"[^a-z0-9_]", "", cleaned.lower())
+	cleaned = re.sub(r"_+", "_", cleaned).strip("_")
+	if cleaned and cleaned[0].isdigit():
+		cleaned = "field_" + cleaned
+	return cleaned or "unnamed_field"
+
+
 def _sanitize_blueprint(payload: dict[str, Any] | str) -> dict[str, Any]:
 	payload_obj = _coerce_json_object(payload, "AI response")
 
-	# Support both {"doctype": {...}} and top-level {"fields": [...]} shapes.
 	if isinstance(payload_obj.get("fields"), list):
 		doctype = payload_obj
 	else:
@@ -386,9 +509,15 @@ def _sanitize_blueprint(payload: dict[str, Any] | str) -> dict[str, Any]:
 
 	clean_doctype = {k: doctype[k] for k in ALLOWED_DOCTYPE_KEYS if k in doctype}
 
+	# Strip deprecated format: prefix from autoname
+	autoname = clean_doctype.get("autoname", "")
+	if isinstance(autoname, str) and autoname.lower().startswith("format:"):
+		clean_doctype["autoname"] = autoname[len("format:") :]
+
 	fields = doctype.get("fields") if isinstance(doctype.get("fields"), list) else []
-	clean_fields = []
-	seen_fieldnames = set()
+	clean_fields: list[dict[str, Any]] = []
+	seen_fieldnames: set[str] = set()
+	seen_labels: set[str] = set()
 
 	for field in fields:
 		if not isinstance(field, dict):
@@ -401,33 +530,42 @@ def _sanitize_blueprint(payload: dict[str, Any] | str) -> dict[str, Any]:
 		if not fieldtype:
 			continue
 
-		if fieldtype in {"Section Break", "Column Break", "Tab Break"}:
+			# Clean label: replace & and other chars that break fieldname derivation
+		label = label.replace("&", "and").replace("/", " or ")
+
+		if fieldtype in LAYOUT_FIELDTYPES and not label:
 			clean_field["fieldname"] = ""
 		else:
-			if not fieldname:
-				fieldname = frappe.scrub(label or fieldtype)
-			if fieldname in seen_fieldnames:
-				continue
+			raw = fieldname or frappe.scrub(label or fieldtype)
+			fieldname = _clean_fieldname(raw)
+
+			base = fieldname
+			counter = 2
+			while fieldname in seen_fieldnames:
+				fieldname = f"{base}_{counter}"
+				counter += 1
 			seen_fieldnames.add(fieldname)
 			clean_field["fieldname"] = fieldname
 
 		if not label:
-			clean_field["label"] = fieldname.replace("_", " ").title() if fieldname else fieldtype
+			label = fieldname.replace("_", " ").title() if fieldname else fieldtype
 
-		if isinstance(clean_field.get("reqd"), bool):
-			clean_field["reqd"] = cint(clean_field["reqd"])
-		if isinstance(clean_field.get("hidden"), bool):
-			clean_field["hidden"] = cint(clean_field["hidden"])
-		if isinstance(clean_field.get("in_list_view"), bool):
-			clean_field["in_list_view"] = cint(clean_field["in_list_view"])
-		if isinstance(clean_field.get("in_standard_filter"), bool):
-			clean_field["in_standard_filter"] = cint(clean_field["in_standard_filter"])
-		if isinstance(clean_field.get("in_global_search"), bool):
-			clean_field["in_global_search"] = cint(clean_field["in_global_search"])
-		if isinstance(clean_field.get("read_only"), bool):
-			clean_field["read_only"] = cint(clean_field["read_only"])
-		if isinstance(clean_field.get("translatable"), bool):
-			clean_field["translatable"] = cint(clean_field["translatable"])
+		label_key = label.lower()
+		base_label = label
+		counter = 2
+		while label_key in seen_labels:
+			label = f"{base_label} {counter}"
+			label_key = label.lower()
+			counter += 1
+		seen_labels.add(label_key)
+		clean_field["label"] = label
+
+		for bool_key in (
+			"reqd", "hidden", "in_list_view", "in_standard_filter",
+			"in_global_search", "read_only", "translatable",
+		):
+			if isinstance(clean_field.get(bool_key), bool):
+				clean_field[bool_key] = cint(clean_field[bool_key])
 
 		clean_fields.append(clean_field)
 
@@ -582,3 +720,373 @@ def _call_openai_for_extraction(
 			),
 		)
 		frappe.throw(_("Unable to extract fields from attachment right now. Please try again."))
+
+
+# ─── TWO-PASS AI BUILDER ──────────────────────────────────────────────────────
+
+
+def _ensure_module_exists(module_name: str | None) -> str:
+	"""Return a valid module name, creating one if it does not exist."""
+	default = "Custom"
+	if not module_name or not module_name.strip():
+		return default
+
+	module_name = module_name.strip()
+	if frappe.db.exists("Module Def", module_name):
+		return module_name
+
+	try:
+		doc = frappe.get_doc({"doctype": "Module Def", "module_name": module_name, "custom": 1})
+		doc.insert(ignore_permissions=True)
+		frappe.db.commit()
+		return module_name
+	except Exception:
+		frappe.log_error(title="Auto-create Module Failed", message=frappe.get_traceback())
+		return default
+
+
+def _gather_system_catalog() -> dict[str, list[dict[str, Any]]]:
+	"""Build a compact catalog of all modules, DocTypes, and child-table associations."""
+	all_doctypes = frappe.get_all(
+		"DocType",
+		fields=["name", "module", "istable"],
+		order_by="module, name",
+	)
+
+	table_fields = frappe.get_all(
+		"DocField",
+		filters={"fieldtype": "Table", "parenttype": "DocType"},
+		fields=["parent", "options"],
+	)
+	children_map: dict[str, list[str]] = {}
+	for tf in table_fields:
+		if tf.options:
+			children_map.setdefault(tf.parent, []).append(tf.options)
+
+	catalog: dict[str, list[dict[str, Any]]] = {}
+	for dt in all_doctypes:
+		module = dt.module or "Other"
+		entry: dict[str, Any] = {"name": dt.name, "is_child": bool(dt.istable)}
+		children = children_map.get(dt.name)
+		if children:
+			entry["children"] = children
+		catalog.setdefault(module, []).append(entry)
+
+	return catalog
+
+
+def _get_doctype_details(doctype_names: list[str]) -> list[dict[str, Any]]:
+	"""Fetch compact field metadata for a list of DocType names."""
+	details: list[dict[str, Any]] = []
+	for name in doctype_names:
+		if not frappe.db.exists("DocType", name):
+			continue
+		meta = frappe.get_meta(name)
+		fields = []
+		for f in meta.fields:
+			if f.fieldtype in LAYOUT_FIELDTYPES:
+				continue
+			fields.append({
+				"fieldname": f.fieldname,
+				"label": f.label or f.fieldname,
+				"fieldtype": f.fieldtype,
+				"options": f.options or "",
+			})
+		details.append({
+			"name": name,
+			"module": meta.module,
+			"istable": bool(meta.istable),
+			"is_submittable": bool(meta.is_submittable),
+			"fields": fields,
+		})
+	return details
+
+
+def _resolve_at_references(message: str) -> tuple[str, list[dict[str, Any]]]:
+	"""Parse @[DocType] and @[DocType.field] references and fetch their metadata."""
+	seen: set[str] = set()
+	ref_details: list[dict[str, Any]] = []
+	for match in _AT_REFERENCE_RE.finditer(message):
+		dt_name = match.group(1).strip()
+		if dt_name in seen:
+			continue
+		seen.add(dt_name)
+		if frappe.db.exists("DocType", dt_name):
+			details = _get_doctype_details([dt_name])
+			ref_details.extend(details)
+
+	return message, ref_details
+
+
+def _call_openai_chat(
+	messages: list[dict[str, Any]],
+	api_key: str | None = None,
+	model: str | None = None,
+	temperature: float = 0.2,
+) -> dict[str, Any]:
+	"""Send messages to OpenAI and return the parsed JSON response."""
+	api_key = api_key or frappe.conf.get("openai_api_key")
+	if not api_key:
+		frappe.throw(
+			_(
+				"Missing OpenAI API key. Set 'openai_api_key' in site_config.json "
+				"(for example: bench --site <site> set-config openai_api_key <key>)."
+			)
+		)
+
+	model = model or frappe.conf.get("openai_doctype_model") or DEFAULT_OPENAI_MODEL
+
+	payload = {
+		"model": model,
+		"temperature": temperature,
+		"messages": messages,
+		"response_format": {"type": "json_object"},
+	}
+	headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+
+	response = make_post_request(OPENAI_URL, headers=headers, json=payload)
+	content = response["choices"][0]["message"]["content"]
+	return json.loads(content)
+
+
+def _validate_doctype_permission() -> None:
+	if not frappe.has_permission("DocType", ptype="write"):
+		frappe.throw(_("You are not allowed to modify DocTypes."), frappe.PermissionError)
+
+
+def _require_openai_key() -> str:
+	key = frappe.conf.get("openai_api_key")
+	if not key:
+		frappe.throw(
+			_(
+				"Missing OpenAI API key. Set 'openai_api_key' in site_config.json "
+				"(for example: bench --site <site> set-config openai_api_key <key>)."
+			)
+		)
+	return key
+
+
+# ─── Pass 1: Discover / Plan ──────────────────────────────────────────────────
+
+
+@frappe.whitelist()
+def pass1_discover(
+	prompt: str, doctype_name: str | None = None, istable: int | str = 0
+) -> dict[str, Any]:
+	"""Gather the system catalog and ask AI to produce a DocType creation plan."""
+	if not prompt or not prompt.strip():
+		frappe.throw(_("Please describe the DocType use case first."))
+
+	_validate_doctype_permission()
+	api_key = _require_openai_key()
+	model = frappe.conf.get("openai_doctype_model") or DEFAULT_OPENAI_MODEL
+
+	is_child_table = bool(cint(istable))
+	doc_name = (doctype_name or "").strip() or "New DocType"
+
+	catalog = _gather_system_catalog()
+	catalog_json = json.dumps(catalog, ensure_ascii=False)
+
+	user_content = (
+		f"DocType name: {doc_name}\n"
+		f"Is Child Table (istable): {is_child_table}\n"
+		f"Use case:\n{prompt.strip()}\n\n"
+		f"System Catalog (all existing modules and their DocTypes):\n{catalog_json}"
+	)
+
+	messages = [
+		{"role": "system", "content": PASS1_SYSTEM_PROMPT},
+		{"role": "user", "content": user_content},
+	]
+
+	try:
+		result = _call_openai_chat(messages, api_key=api_key, model=model)
+	except Exception:
+		frappe.log_error(title="AI Pass1 Discover Failed", message=frappe.get_traceback())
+		frappe.throw(_("Unable to generate plan from AI right now. Please try again."))
+
+	plan = result.get("plan", result)
+	summary = plan.get("summary", "")
+
+	conversation_history = [
+		{"role": "user", "content": prompt.strip()},
+		{"role": "assistant", "content": summary},
+	]
+
+	return {"plan": plan, "conversation_history": conversation_history}
+
+
+# ─── Pass 2: Generate Full Schema ─────────────────────────────────────────────
+
+
+@frappe.whitelist()
+def pass2_generate(plan_json: str, conversation_history: str) -> dict[str, Any]:
+	"""Take the confirmed plan and generate a complete DocType schema."""
+	_validate_doctype_permission()
+	api_key = _require_openai_key()
+	model = frappe.conf.get("openai_doctype_model") or DEFAULT_OPENAI_MODEL
+
+	plan = json.loads(plan_json) if isinstance(plan_json, str) else plan_json
+	conv = json.loads(conversation_history) if isinstance(conversation_history, str) else conversation_history
+
+	ref_names = [r["name"] for r in (plan.get("referenced_doctypes") or [])][:MAX_REFERENCE_DOCTYPES]
+	details = _get_doctype_details(ref_names)
+	details_json = json.dumps(details, ensure_ascii=False)
+
+	system_content = (
+		f"{PASS2_SYSTEM_PROMPT}\n\n"
+		f"Detailed reference DocType metadata:\n{details_json}"
+	)
+
+	ai_messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
+	for msg in conv:
+		ai_messages.append({"role": msg["role"], "content": msg["content"]})
+	ai_messages.append({
+		"role": "user",
+		"content": f"Generate the complete schema based on this confirmed plan:\n{json.dumps(plan, ensure_ascii=False)}",
+	})
+
+	try:
+		result = _call_openai_chat(ai_messages, api_key=api_key, model=model)
+	except Exception:
+		frappe.log_error(title="AI Pass2 Generate Failed", message=frappe.get_traceback())
+		frappe.throw(_("Unable to generate schema from AI right now. Please try again."))
+
+	schema = result.get("schema", result)
+	summary = schema.get("summary", "")
+
+	conv.append({"role": "user", "content": "Plan confirmed. Generate the complete schema."})
+	conv.append({"role": "assistant", "content": summary})
+
+	return {"schema": schema, "conversation_history": conv}
+
+
+# ─── Chat Revise ───────────────────────────────────────────────────────────────
+
+
+@frappe.whitelist()
+def chat_revise(
+	user_message: str,
+	conversation_history: str,
+	current_phase: str,
+	current_data: str,
+) -> dict[str, Any]:
+	"""Revise the current plan or schema based on user feedback."""
+	if not user_message or not user_message.strip():
+		frappe.throw(_("Please provide your revision request."))
+
+	_validate_doctype_permission()
+	api_key = _require_openai_key()
+	model = frappe.conf.get("openai_doctype_model") or DEFAULT_OPENAI_MODEL
+
+	conv = json.loads(conversation_history) if isinstance(conversation_history, str) else conversation_history
+	data = json.loads(current_data) if isinstance(current_data, str) else current_data
+
+	enriched_message, refs = _resolve_at_references(user_message.strip())
+	ref_context = ""
+	if refs:
+		ref_context = f"\n\nReferenced DocType details:\n{json.dumps(refs, ensure_ascii=False)}"
+
+	if current_phase == "plan":
+		catalog = _gather_system_catalog()
+		system_content = (
+			f"{REVISION_PLAN_PROMPT}\n\n"
+			f"System Catalog:\n{json.dumps(catalog, ensure_ascii=False)}\n\n"
+			f"Current Plan:\n{json.dumps(data, ensure_ascii=False)}"
+		)
+	else:
+		system_content = (
+			f"{REVISION_SCHEMA_PROMPT}\n\n"
+			f"Current Schema:\n{json.dumps(data, ensure_ascii=False)}"
+		)
+
+	ai_messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
+	for msg in conv:
+		ai_messages.append({"role": msg["role"], "content": msg["content"]})
+	ai_messages.append({"role": "user", "content": enriched_message + ref_context})
+
+	try:
+		result = _call_openai_chat(ai_messages, api_key=api_key, model=model)
+	except Exception:
+		frappe.log_error(title="AI Chat Revise Failed", message=frappe.get_traceback())
+		frappe.throw(_("Unable to process revision right now. Please try again."))
+
+	if current_phase == "plan":
+		updated_data = result.get("plan", result)
+	else:
+		updated_data = result.get("schema", result)
+
+	summary = updated_data.get("summary", "")
+	conv.append({"role": "user", "content": user_message.strip()})
+	conv.append({"role": "assistant", "content": summary})
+
+	return {current_phase: updated_data, "conversation_history": conv}
+
+
+# ─── Execute Plan ──────────────────────────────────────────────────────────────
+
+
+@frappe.whitelist()
+def execute_plan(final_schema: str) -> dict[str, Any]:
+	"""Create module and child DocTypes server-side, return sanitized main blueprint."""
+	_validate_doctype_permission()
+
+	schema = json.loads(final_schema) if isinstance(final_schema, str) else final_schema
+	auto_created: dict[str, list[str]] = {"modules": [], "doctypes": []}
+
+	module_name = (schema.get("module") or "").strip()
+	module_existed = bool(module_name and frappe.db.exists("Module Def", module_name))
+	module = _ensure_module_exists(module_name)
+	if not module_existed and module == module_name:
+		auto_created["modules"].append(module)
+
+	for child in schema.get("child_doctypes") or []:
+		child_name = (child.get("name") or "").strip()
+		if not child_name:
+			continue
+		if frappe.db.exists("DocType", child_name):
+			continue
+
+		child_bp = _sanitize_blueprint({"fields": child.get("fields", [])})
+
+		doc = frappe.new_doc("DocType")
+		doc.name = child_name
+		doc.module = module
+		doc.custom = 1
+		doc.istable = 1
+		doc.description = child.get("description", "")
+		for field_data in child_bp.get("fields", []):
+			doc.append("fields", field_data)
+		doc.flags.ignore_links = True
+		doc.insert(ignore_permissions=True)
+		frappe.db.commit()
+		auto_created["doctypes"].append(child_name)
+
+	main = schema.get("main_doctype", {})
+	main["module"] = module
+	blueprint = _sanitize_blueprint(main)
+
+	return {"blueprint": blueprint, "auto_created": auto_created}
+
+
+# ─── Reference Fields Helper ──────────────────────────────────────────────────
+
+
+@frappe.whitelist()
+def get_reference_fields(doctype_name: str) -> list[dict[str, str]]:
+	"""Return field metadata for a DocType (used by the frontend reference picker)."""
+	if not doctype_name or not frappe.db.exists("DocType", doctype_name):
+		return []
+
+	meta = frappe.get_meta(doctype_name)
+	fields: list[dict[str, str]] = []
+	for f in meta.fields:
+		if f.fieldtype in LAYOUT_FIELDTYPES:
+			continue
+		fields.append({
+			"fieldname": f.fieldname,
+			"label": f.label or f.fieldname,
+			"fieldtype": f.fieldtype,
+			"options": f.options or "",
+		})
+	return fields
