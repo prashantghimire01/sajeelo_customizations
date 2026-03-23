@@ -12,7 +12,7 @@ from frappe.utils import cint
 
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-DEFAULT_OPENAI_MODEL = "gpt-5.1"
+DEFAULT_OPENAI_MODEL = "gpt-5.2"
 EXTRACTABLE_FIELDTYPES = {
 	"Data",
 	"Small Text",
@@ -143,9 +143,16 @@ PASS1_SYSTEM_PROMPT = (
 	"- Determine if any new child table DocTypes need to be created\n"
 	"- Suggest which module to use (prefer existing modules when appropriate)\n\n"
 	"IMPORTANT:\n"
-	"- Only reference DocTypes that EXIST in the provided catalog\n"
-	"- For child tables, only suggest creating new ones if no suitable existing one exists\n"
-	"- Keep the plan practical and production-ready\n\n"
+	"- Strictly use only the DocTypes provided in the catalog; do not assume or invent any new DocTypes unless absolutely necessary\n"
+	"- Validate that every referenced DocType and field exists and is correctly defined before using it\n"
+	"- For child tables, always prefer existing ones; create a new child table only if no suitable option is available\n"
+	"- Never reference or nest a child table inside another child table\n"
+	"- Ensure all names and fieldnames follow system-safe conventions (no special characters, spaces handled properly)\n"
+	"- NEVER use system-reserved fieldnames: name, owner, creation, modified, modified_by, "
+	"docstatus, idx, parent, parenttype, parentfield, doctype\n"
+	"- Avoid invalid links, missing dependencies, or undefined modules\n"
+	"- Output must be complete, clean, and directly deployable without errors\n"
+	"- Keep the design logical, and aligned with real-world production use cases\n\n"
 	"Return a JSON object with this exact structure:\n"
 	"{\n"
 	'  "plan": {\n'
@@ -174,6 +181,9 @@ PASS2_SYSTEM_PROMPT = (
 	"Rules:\n"
 	"- fieldnames must be snake_case using only lowercase letters, numbers, and underscores\n"
 	"- fieldnames and labels must be unique within each DocType\n"
+	"- NEVER use system-reserved fieldnames: name, owner, creation, modified, modified_by, "
+	"docstatus, idx, parent, parenttype, parentfield, doctype, _user_tags, _comments, "
+	"_assign, _liked_by. These are internal Frappe columns and will cause errors.\n"
 	"- Labels must NOT contain '&' or '/' characters — use 'and' or 'or' instead\n"
 	"- Include layout fields (Section Break, Column Break, Tab Break) for good form structure\n"
 	"- Section Break and Tab Break labels should describe the section (e.g. 'Details', 'Pricing')\n"
@@ -185,13 +195,21 @@ PASS2_SYSTEM_PROMPT = (
 	"- For Select fields, options should be newline-separated values\n"
 	'- fetch_from format: "link_fieldname.source_fieldname"\n'
 	"- Child table DocTypes should only use simple field types or Link to well-known standard DocTypes\n"
-	"- Keep the schema production-ready and practical\n\n"
+	"- Keep the schema production-ready and practical\n"
+	"- For default values: use simple human-readable words with the first letter capitalized. "
+	"For example, a Link field referencing User should have default as \"User\", "
+	"a Date field should have default as \"Today\", "
+	"a Time field should have default as \"Now\", "
+	"a Datetime field should have default as \"Now\". "
+	"NEVER use programmatic expressions like __user, get.default.user, get.current.time, "
+	"frappe.session.user, or any similar code-style defaults.\n\n"
 	"IMPORTANT autoname rules — NEVER use 'format:' prefix, it is deprecated. Use one of these:\n"
 	'- "autoincrement" for numeric IDs\n'
 	'- "hash" for hash-based names\n'
 	'- "field:fieldname" to use a specific field value as the name\n'
 	'- "naming_series" if you add a Naming Series field\n'
 	'- "prompt" to ask the user for a name\n'
+	'- "always create child doctype first before referencing in the field of parent DocType\n'
 	'- A series pattern directly like "PREFIX-.#####"\n\n'
 	"Return a JSON object with this exact structure:\n"
 	"{\n"
@@ -231,10 +249,17 @@ REVISION_SCHEMA_PROMPT = (
 	"The current schema and conversation history are provided. "
 	"Apply the user's requested changes and return an updated schema.\n"
 	"Rules: fieldnames must be snake_case (lowercase, numbers, underscores only), "
-	"fieldnames and labels must be unique, labels must NOT contain '&' or '/' characters, "
+	"fieldnames and labels must be unique, "
+	"NEVER use system-reserved fieldnames (name, owner, creation, modified, modified_by, "
+	"docstatus, idx, parent, parenttype, parentfield, doctype, _user_tags, _comments, "
+	"_assign, _liked_by), "
+	"labels must NOT contain '&' or '/' characters, "
 	"Column Break labels must describe the fields they contain (never just 'Column Break'), "
 	"NEVER use 'format:' prefix for autoname (use field:, autoincrement, hash, or series pattern), "
-	"only reference existing DocTypes for Link/Table fields.\n\n"
+	"only reference existing DocTypes for Link/Table fields.\n"
+	"For default values: use simple human-readable words with the first letter capitalized — "
+	"e.g. \"User\" for a Link to User, \"Today\" for Date, \"Now\" for Time/Datetime. "
+	"NEVER use programmatic expressions like __user, get.default.user, get.current.time, etc.\n\n"
 	"Return a JSON object with the same structure:\n"
 	'{"schema": {"summary": "...", "module": "...", "main_doctype": {...}, "child_doctypes": [...]}}'
 )
@@ -302,6 +327,11 @@ def generate_doctype_from_ai(prompt: str, doctype_name: str | None = None, istab
 		"- Include layout break fields where useful (Section Break / Column Break / Tab Break).\n"
 		"- For Link/Table fields, always provide options.\n"
 		"- Keep fieldnames snake_case and unique.\n"
+		"- NEVER use system-reserved fieldnames: name, owner, creation, modified, modified_by, "
+		"docstatus, idx, parent, parenttype, parentfield, doctype.\n"
+		"- For default values: use simple human-readable words with the first letter capitalized. "
+		"For example, \"User\" for a Link to User, \"Today\" for Date, \"Now\" for Time/Datetime. "
+		"NEVER use programmatic expressions like __user, get.default.user, get.current.time, etc.\n"
 		"- Return doctype as a JSON object, not a string.\n"
 		"- Keep response compact and production-friendly."
 	)
@@ -728,6 +758,10 @@ def _call_openai_for_extraction(
 def _ensure_module_exists(module_name: str | None) -> str:
 	"""Return a valid module name, creating one if it does not exist."""
 	default = "Custom"
+
+
+
+	
 	if not module_name or not module_name.strip():
 		return default
 

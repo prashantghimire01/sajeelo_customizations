@@ -10,10 +10,12 @@ app_license = "mit"
 app_include_css = [
 	"/assets/sajeelo_customizations/css/global.css",
 	"/assets/sajeelo_customizations/css/filter_sidebar.css",
+	"/assets/sajeelo_customizations/css/chat.css",
 ]
 app_include_js = [
 	"/assets/sajeelo_customizations/js/workspace_icon.js",
 	"/assets/sajeelo_customizations/js/document_ai_autofill.js",
+    "/assets/sajeelo_customizations/js/global_chat.js",
 ]
 
 doctype_js = {"DocType": "public/js/doctype_ai_generator.js"}

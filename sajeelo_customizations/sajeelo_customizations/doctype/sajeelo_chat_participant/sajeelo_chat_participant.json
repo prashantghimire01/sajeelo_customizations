@@ -1,0 +1,85 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-03-23 12:48:15.053714",
+ "description": "Child table storing one row per participant in a chat, including role, mute preferences, and last read marker for unread counts.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "participant_details_section",
+  "participant_user",
+  "role_and_preferences_column",
+  "participant_role",
+  "is_muted",
+  "read_tracking_section",
+  "last_read_message_id",
+  "last_read_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "participant_details_section",
+   "fieldtype": "Section Break",
+   "label": "Participant Details"
+  },
+  {
+   "fieldname": "participant_user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Participant User",
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "fieldname": "role_and_preferences_column",
+   "fieldtype": "Column Break",
+   "label": "Role and Preferences"
+  },
+  {
+   "default": "Member",
+   "fieldname": "participant_role",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Participant Role",
+   "options": "Admin\nMember",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "is_muted",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Is Muted"
+  },
+  {
+   "fieldname": "read_tracking_section",
+   "fieldtype": "Section Break",
+   "label": "Read Tracking"
+  },
+  {
+   "fieldname": "last_read_message_id",
+   "fieldtype": "Data",
+   "label": "Last Read Message Id"
+  },
+  {
+   "fieldname": "last_read_at",
+   "fieldtype": "Datetime",
+   "label": "Last Read At"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-03-23 13:32:45.813269",
+ "modified_by": "Administrator",
+ "module": "Sajeelo Customizations",
+ "name": "Sajeelo Chat Participant",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
