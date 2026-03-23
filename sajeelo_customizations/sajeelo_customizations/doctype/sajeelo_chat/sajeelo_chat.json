@@ -19,6 +19,8 @@
   "activity_cache_column",
   "last_message_at",
   "last_message_preview",
+  "group_metadata_section",
+  "chat_description",
   "participants_and_messages_tab",
   "participants_section",
   "participants",
@@ -108,6 +110,17 @@
    "read_only": 1
   },
   {
+   "fieldname": "group_metadata_section",
+   "fieldtype": "Section Break",
+   "label": "Group Metadata",
+   "depends_on": "eval:doc.chat_type=='Group'"
+  },
+  {
+   "fieldname": "chat_description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
    "fieldname": "participants_and_messages_tab",
    "fieldtype": "Tab Break",
    "label": "Participants and Messages"
@@ -139,7 +152,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-03-23 12:52:25.354952",
+ "modified": "2026-03-23 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sajeelo Customizations",
  "name": "Sajeelo Chat",

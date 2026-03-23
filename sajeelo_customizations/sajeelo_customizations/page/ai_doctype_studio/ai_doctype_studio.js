@@ -1,0 +1,857 @@
+frappe.pages["ai-doctype-studio"].on_page_load = function (wrapper) {
+	const page = frappe.ui.make_app_page({
+		parent: wrapper,
+		title: __("AI DocType Studio"),
+		single_column: true,
+	});
+	page.main.addClass("p-0");
+	wrapper.studio = new AIDocTypeStudio(page);
+};
+
+frappe.pages["ai-doctype-studio"].on_page_show = function (wrapper) {
+	if (wrapper.studio) wrapper.studio.onShow();
+};
+
+const API = "sajeelo_customizations.api.studio_api";
+
+const STATE = Object.freeze({
+	NO_SESSION: "no_session",
+	INITIAL: "initial",
+	PASS1_LOADING: "pass1_loading",
+	PLAN_REVIEW: "plan_review",
+	PLAN_REVISION_LOADING: "plan_revision_loading",
+	PASS2_LOADING: "pass2_loading",
+	SCHEMA_REVIEW: "schema_review",
+	SCHEMA_REVISION_LOADING: "schema_revision_loading",
+	PARTIAL_LOADING: "partial_loading",
+	EXECUTING: "executing",
+	DONE: "done",
+});
+
+class AIDocTypeStudio {
+	constructor(page) {
+		this.page = page;
+		this.state = STATE.NO_SESSION;
+		this.sessions = [];
+		this.session = null;
+		this.plan = null;
+		this.schema = null;
+		this.messages = [];
+		this.versions = [];
+		this.partialTarget = null;
+		this._buildLayout();
+		this._loadSessions();
+	}
+
+	onShow() {
+		const route = frappe.get_route();
+		if (route.length > 1 && route[1]) {
+			const name = route[1];
+			if (!this.session || this.session.name !== name) {
+				this._loadSession(name);
+			}
+		}
+	}
+
+	// ── Layout ──────────────────────────────────────────────────────────
+
+	_buildLayout() {
+		this.page.main.empty();
+		this.$root = $(`<div class="studio-layout"></div>`);
+
+		this.$sidebar = $(`<div class="studio-sidebar"></div>`);
+		this._buildSidebar();
+
+		this.$chat = $(`<div class="studio-chat"></div>`);
+		this._buildChat();
+
+		this.$inspector = $(`<div class="studio-inspector"></div>`);
+
+		this.$root.append(this.$sidebar, this.$chat, this.$inspector);
+		this.page.main.append(this.$root);
+	}
+
+	_buildSidebar() {
+		const $header = $(`<div class="studio-sidebar-header"></div>`);
+		const $btn = $(`<button class="btn btn-primary btn-sm">${__("New Session")}</button>`);
+		$btn.on("click", () => this._startNewSession());
+		$header.append($btn);
+
+		const $search = $(`<div class="studio-sidebar-search">
+			<input type="text" placeholder="${__("Search sessions...")}">
+		</div>`);
+		this.$searchInput = $search.find("input");
+		this.$searchInput.on("input", () => this._filterSessions());
+
+		this.$sessionList = $(`<div class="studio-session-list"></div>`);
+
+		this.$sidebar.append($header, $search, this.$sessionList);
+	}
+
+	_buildChat() {
+		this.$thread = $(`<div class="studio-chat-thread"></div>`);
+
+		this.$inputArea = $(`<div class="studio-input-area"></div>`);
+
+		this.$refToggle = $(`<button class="btn btn-xs btn-default" style="margin-bottom:8px">${__("@ Reference")}</button>`);
+		this.$refToggle.on("click", () => this._toggleRefBar());
+		this.$refBar = $(`<div class="studio-ref-bar" style="display:none"></div>`);
+		this._buildRefBar();
+
+		this.$textarea = $(`<textarea placeholder="${__("Describe the DocType you want to create...")}"></textarea>`);
+		this.$textarea.on("keydown", (e) => {
+			if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+				e.preventDefault();
+				this._onSend();
+			}
+		});
+
+		this.$actions = $(`<div class="studio-actions"></div>`);
+
+		this.$inputArea.append(this.$refToggle, this.$refBar, this.$textarea, this.$actions);
+		this.$chat.append(this.$thread, this.$inputArea);
+	}
+
+	_buildRefBar() {
+		this.$refDtWrap = $(`<div style="min-width:200px"></div>`);
+		this.$refFieldWrap = $(`<div style="min-width:200px"></div>`);
+		const $insertBtn = $(`<button class="btn btn-xs btn-primary-light">${__("Insert")}</button>`);
+		$insertBtn.on("click", () => this._insertRef());
+		this.$refBar.append(this.$refDtWrap, this.$refFieldWrap, $insertBtn);
+
+		setTimeout(() => {
+			this.refDtCtrl = frappe.ui.form.make_control({
+				df: { fieldtype: "Link", options: "DocType", fieldname: "ref_dt", placeholder: __("Pick DocType"), label: __("DocType") },
+				parent: this.$refDtWrap, render_input: true,
+			});
+			this.refDtCtrl.$input.on("change", () => this._loadRefFields(this.refDtCtrl.get_value()));
+			this.refDtCtrl.$wrapper.find(".form-group").css("margin-bottom", "0");
+
+			this.refFieldCtrl = frappe.ui.form.make_control({
+				df: { fieldtype: "Select", fieldname: "ref_field", placeholder: __("Field (optional)"), label: __("Field"), options: [] },
+				parent: this.$refFieldWrap, render_input: true,
+			});
+			this.refFieldCtrl.$wrapper.find(".form-group").css("margin-bottom", "0");
+		}, 0);
+	}
+
+	_toggleRefBar() {
+		this._refVisible = !this._refVisible;
+		this.$refBar.toggle(this._refVisible);
+		this.$refToggle.toggleClass("btn-primary-light", this._refVisible);
+	}
+
+	_loadRefFields(dt) {
+		if (!dt) { this.refFieldCtrl.df.options = ""; this.refFieldCtrl.refresh(); return; }
+		frappe.call({
+			method: "sajeelo_customizations.api.doctype_ai.get_reference_fields",
+			args: { doctype_name: dt },
+			callback: (r) => {
+				const fields = r?.message || [];
+				this.refFieldCtrl.df.options = [""].concat(fields.map(f => f.fieldname)).join("\n");
+				this.refFieldCtrl.refresh();
+			},
+		});
+	}
+
+	_insertRef() {
+		const dt = this.refDtCtrl?.get_value();
+		if (!dt) { frappe.show_alert({ message: __("Select a DocType first"), indicator: "orange" }); return; }
+		const field = this.refFieldCtrl?.get_value();
+		const tag = field ? `@[${dt}.${field}]` : `@[${dt}]`;
+		const ta = this.$textarea[0];
+		const start = ta.selectionStart, end = ta.selectionEnd;
+		ta.value = ta.value.substring(0, start) + tag + ta.value.substring(end);
+		ta.selectionStart = ta.selectionEnd = start + tag.length;
+		ta.focus();
+	}
+
+	// ── Sessions list ───────────────────────────────────────────────────
+
+	_loadSessions() {
+		frappe.call({
+			method: `${API}.get_sessions`,
+			callback: (r) => {
+				this.sessions = r?.message || [];
+				this._renderSessionList();
+			},
+		});
+	}
+
+	_renderSessionList() {
+		this.$sessionList.empty();
+		const q = (this.$searchInput?.val() || "").toLowerCase();
+		const filtered = q ? this.sessions.filter(s => (s.session_title || "").toLowerCase().includes(q)) : this.sessions;
+
+		if (!filtered.length) {
+			this.$sessionList.html(`<div class="studio-empty-state">
+				<div class="icon">${frappe.utils.icon("chat", "xl")}</div>
+				<div>${__("No sessions yet")}</div>
+				<div class="text-muted">${__("Click New Session to get started")}</div>
+			</div>`);
+			return;
+		}
+
+		for (const s of filtered) {
+			const active = this.session && this.session.name === s.name ? "active" : "";
+			const $item = $(`<div class="studio-session-item ${active}" data-name="${s.name}">
+				<div class="studio-session-title">${frappe.utils.escape_html(s.session_title || "Untitled")}</div>
+				<div class="studio-session-meta">
+					<span class="studio-indicator studio-indicator-${this._statusColor(s.status)}">${frappe.utils.escape_html(s.status || "Draft")}</span>
+					<span>${frappe.datetime.prettyDate(s.modified)}</span>
+				</div>
+			</div>`);
+			$item.on("click", () => this._loadSession(s.name));
+			this.$sessionList.append($item);
+		}
+	}
+
+	_filterSessions() {
+		this._renderSessionList();
+	}
+
+	_statusColor(status) {
+		const map = { Draft: "gray", Planning: "blue", Planned: "blue", Generating: "blue", Generated: "orange", Applying: "orange", Applied: "green", Failed: "red" };
+		return map[status] || "gray";
+	}
+
+	_phaseLabel(phase) {
+		const map = { initial: __("Initial"), plan: __("Plan Review"), schema: __("Schema Review"), done: __("Done") };
+		return map[phase] || phase;
+	}
+
+	// ── Load / create session ───────────────────────────────────────────
+
+	_startNewSession() {
+		this.session = null;
+		this.plan = null;
+		this.schema = null;
+		this.messages = [];
+		this.versions = [];
+		this._setState(STATE.INITIAL);
+		frappe.set_route("ai-doctype-studio");
+		this._renderSessionList();
+	}
+
+	_loadSession(name) {
+		frappe.call({
+			method: `${API}.get_session`,
+			args: { session_name: name },
+			callback: (r) => {
+				const data = r?.message;
+				if (!data) { frappe.show_alert({ message: __("Session not found"), indicator: "red" }); return; }
+				this.session = data;
+				this.plan = data.plan;
+				this.schema = data.schema;
+				this.messages = (data.messages || []).map(m => ({
+					role: m.role,
+					text: m.message_text || "",
+					html: m.message_html || "",
+				}));
+				this.versions = data.versions || [];
+
+				const phase = data.current_phase;
+				if (phase === "done") this._setState(STATE.DONE);
+				else if (phase === "schema") this._setState(STATE.SCHEMA_REVIEW);
+				else if (phase === "plan") this._setState(STATE.PLAN_REVIEW);
+				else this._setState(STATE.INITIAL);
+
+				frappe.set_route("ai-doctype-studio", name);
+				this._renderSessionList();
+			},
+		});
+	}
+
+	_updateSessionFromResponse(resp) {
+		if (resp.session) {
+			this.session = Object.assign(this.session || {}, resp.session);
+		}
+		if (resp.plan) this.plan = resp.plan;
+		if (resp.schema) this.schema = resp.schema;
+		this._renderSessionList();
+		this._refreshVersions();
+	}
+
+	_refreshVersions() {
+		if (!this.session?.name) return;
+		frappe.call({
+			method: `${API}.get_versions`,
+			args: { session_name: this.session.name },
+			callback: (r) => { this.versions = r?.message || []; this._renderInspector(); },
+		});
+	}
+
+	// ── State machine ───────────────────────────────────────────────────
+
+	_setState(s) {
+		this.state = s;
+		this._render();
+	}
+
+	_render() {
+		this._renderThread();
+		this._renderActions();
+		this._renderTextarea();
+		this._renderInspector();
+	}
+
+	_renderTextarea() {
+		const loading = [STATE.PASS1_LOADING, STATE.PLAN_REVISION_LOADING, STATE.PASS2_LOADING, STATE.SCHEMA_REVISION_LOADING, STATE.PARTIAL_LOADING, STATE.EXECUTING].includes(this.state);
+		this.$textarea.prop("disabled", loading || this.state === STATE.DONE || this.state === STATE.NO_SESSION);
+
+		const placeholders = {
+			[STATE.NO_SESSION]: __("Select or create a session to begin..."),
+			[STATE.INITIAL]: __("Describe the DocType you want to create..."),
+			[STATE.PLAN_REVIEW]: __("Type a revision or click Confirm Plan to proceed... (Ctrl+Enter)"),
+			[STATE.SCHEMA_REVIEW]: __("Type a revision or click Create DocType... (Ctrl+Enter)"),
+			[STATE.DONE]: __("Done! DocType blueprint has been applied."),
+		};
+		this.$textarea.attr("placeholder", placeholders[this.state] || __("Processing..."));
+	}
+
+	// ── Thread rendering ────────────────────────────────────────────────
+
+	_renderThread() {
+		this.$thread.empty();
+
+		if (this.state === STATE.NO_SESSION) {
+			this.$thread.html(`<div class="studio-chat-welcome">
+				<h3>${__("AI DocType Studio")}</h3>
+				<p>${__("Select a session from the sidebar or create a new one to start designing DocTypes with AI.")}</p>
+			</div>`);
+			return;
+		}
+
+		if (this.state === STATE.INITIAL && !this.messages.length) {
+			this.$thread.html(`<div class="studio-chat-welcome">
+				<h3>${__("New Session")}</h3>
+				<p>${__("Describe the DocType you want to create. The AI will analyze your requirements and produce a complete structure.")}</p>
+			</div>`);
+			return;
+		}
+
+		for (const msg of this.messages) {
+			this.$thread.append(this._renderMsg(msg));
+		}
+
+		if (this.plan && this.state === STATE.PLAN_REVIEW) {
+			const last = this.$thread.children().last();
+			if (last.length && !last.find(".studio-plan-section").length) {
+				this.$thread.append(this._renderMsg({ role: "assistant", html: this._planHTML(this.plan) }));
+			}
+		}
+
+		if (this.schema && (this.state === STATE.SCHEMA_REVIEW || this.state === STATE.DONE)) {
+			const last = this.$thread.children().last();
+			if (last.length && !last.find(".studio-field-table").length) {
+				this.$thread.append(this._renderMsg({ role: "assistant", html: this._schemaHTML(this.schema) }));
+			}
+		}
+
+		const loadingLabels = {
+			[STATE.PASS1_LOADING]: __("Analyzing requirements and system catalog"),
+			[STATE.PLAN_REVISION_LOADING]: __("Revising the plan"),
+			[STATE.PASS2_LOADING]: __("Generating complete schema"),
+			[STATE.SCHEMA_REVISION_LOADING]: __("Revising the schema"),
+			[STATE.PARTIAL_LOADING]: __("Regenerating section"),
+			[STATE.EXECUTING]: __("Creating dependencies and applying blueprint"),
+		};
+		if (loadingLabels[this.state]) {
+			this.$thread.append($(`<div class="studio-msg studio-msg-assistant">
+				<div class="studio-msg-role">${__("AI")}</div>
+				<span>${frappe.utils.escape_html(loadingLabels[this.state])}</span><span class="studio-loading-dots"></span>
+			</div>`));
+		}
+
+		this.$thread.scrollTop(this.$thread[0].scrollHeight);
+	}
+
+	_renderMsg(msg) {
+		const cls = `studio-msg studio-msg-${msg.role}`;
+		if (msg.role === "system") {
+			return $(`<div class="${cls}">${frappe.utils.escape_html(msg.text)}</div>`);
+		}
+		const label = msg.role === "user" ? __("You") : __("AI");
+		const $el = $(`<div class="${cls}"><div class="studio-msg-role">${label}</div><div class="studio-msg-body"></div></div>`);
+		if (msg.html) {
+			$el.find(".studio-msg-body").html(msg.html);
+		} else {
+			$el.find(".studio-msg-body").text(msg.text || "");
+		}
+		return $el;
+	}
+
+	// ── Action buttons ──────────────────────────────────────────────────
+
+	_renderActions() {
+		this.$actions.empty();
+		if (this.state === STATE.INITIAL) {
+			this._addBtn(__("Generate Plan"), "btn-primary", () => this._onSubmitPrompt());
+		} else if (this.state === STATE.PLAN_REVIEW) {
+			this._addBtn(__("Send Revision"), "btn-default", () => this._onSend());
+			this._addBtn(__("Confirm Plan"), "btn-primary", () => this._onConfirmPlan());
+		} else if (this.state === STATE.SCHEMA_REVIEW) {
+			this._addBtn(__("Send Revision"), "btn-default", () => this._onSend());
+			this._addBtn(__("Create DocType"), "btn-primary", () => this._onExecute());
+		}
+	}
+
+	_addBtn(label, cls, handler) {
+		const $b = $(`<button class="btn ${cls} btn-sm">${label}</button>`);
+		$b.on("click", handler);
+		this.$actions.append($b);
+	}
+
+	// ── User actions ────────────────────────────────────────────────────
+
+	_onSend() {
+		if (this.state === STATE.INITIAL) this._onSubmitPrompt();
+		else if (this.state === STATE.PLAN_REVIEW) this._onRevise();
+		else if (this.state === STATE.SCHEMA_REVIEW) this._onRevise();
+	}
+
+	_onSubmitPrompt() {
+		const prompt = (this.$textarea.val() || "").trim();
+		if (!prompt) { frappe.show_alert({ message: __("Please describe your use case"), indicator: "orange" }); return; }
+		this.messages.push({ role: "user", text: prompt });
+		this.$textarea.val("");
+		this._setState(STATE.PASS1_LOADING);
+
+		frappe.call({
+			method: `${API}.create_session`,
+			args: { prompt },
+			callback: (r) => {
+				const data = r?.message;
+				if (!data?.plan) {
+					this.messages.push({ role: "assistant", text: __("Failed to generate plan. Please try again.") });
+					this._setState(STATE.INITIAL);
+					return;
+				}
+				this._updateSessionFromResponse(data);
+				this.messages.push({ role: "assistant", text: data.plan.summary || "", html: this._planHTML(data.plan) });
+				this._setState(STATE.PLAN_REVIEW);
+				frappe.set_route("ai-doctype-studio", data.session_name);
+				this._loadSessions();
+			},
+			error: () => {
+				this.messages.push({ role: "assistant", text: __("An error occurred. Please try again.") });
+				this._setState(STATE.INITIAL);
+			},
+		});
+	}
+
+	_onRevise() {
+		const text = (this.$textarea.val() || "").trim();
+		if (!text) { frappe.show_alert({ message: __("Type your revision first"), indicator: "orange" }); return; }
+		this.messages.push({ role: "user", text });
+		this.$textarea.val("");
+		const loading = this.state === STATE.PLAN_REVIEW ? STATE.PLAN_REVISION_LOADING : STATE.SCHEMA_REVISION_LOADING;
+		this._setState(loading);
+
+		frappe.call({
+			method: `${API}.revise`,
+			args: { session_name: this.session.name, user_message: text },
+			callback: (r) => {
+				const data = r?.message || {};
+				this._updateSessionFromResponse(data);
+				if (data.plan) {
+					this.messages.push({ role: "assistant", text: data.plan.summary || "", html: this._planHTML(data.plan) });
+					this._setState(STATE.PLAN_REVIEW);
+				} else if (data.schema) {
+					this.messages.push({ role: "assistant", text: data.schema.summary || "", html: this._schemaHTML(data.schema) });
+					this._setState(STATE.SCHEMA_REVIEW);
+				} else {
+					this.messages.push({ role: "assistant", text: __("Revision failed. Please try again.") });
+					this._setState(loading === STATE.PLAN_REVISION_LOADING ? STATE.PLAN_REVIEW : STATE.SCHEMA_REVIEW);
+				}
+			},
+			error: () => {
+				this.messages.push({ role: "assistant", text: __("An error occurred. Please try again.") });
+				this._setState(loading === STATE.PLAN_REVISION_LOADING ? STATE.PLAN_REVIEW : STATE.SCHEMA_REVIEW);
+			},
+		});
+	}
+
+	_onConfirmPlan() {
+		this.messages.push({ role: "system", text: __("Plan confirmed — generating schema...") });
+		this._setState(STATE.PASS2_LOADING);
+
+		frappe.call({
+			method: `${API}.confirm_plan`,
+			args: { session_name: this.session.name },
+			callback: (r) => {
+				const data = r?.message || {};
+				if (!data.schema) {
+					this.messages.push({ role: "assistant", text: __("Failed to generate schema. Please try again.") });
+					this._setState(STATE.PLAN_REVIEW);
+					return;
+				}
+				this._updateSessionFromResponse(data);
+				this.messages.push({ role: "assistant", text: data.schema.summary || "", html: this._schemaHTML(data.schema) });
+				this._setState(STATE.SCHEMA_REVIEW);
+			},
+			error: () => {
+				this.messages.push({ role: "assistant", text: __("An error occurred. Please try again.") });
+				this._setState(STATE.PLAN_REVIEW);
+			},
+		});
+	}
+
+	_onExecute() {
+		this.messages.push({ role: "system", text: __("Schema confirmed — creating dependencies and DocType...") });
+		this._setState(STATE.EXECUTING);
+
+		frappe.call({
+			method: `${API}.execute`,
+			args: { session_name: this.session.name },
+			callback: (r) => {
+				const data = r?.message || {};
+				this._updateSessionFromResponse(data);
+
+			if (data.success === false) {
+				const errs = (data.errors || []).map(e => e.message).join("\n");
+				this.messages.push({ role: "assistant", text: __("Execution failed:") + "\n" + errs });
+				this._setState(STATE.SCHEMA_REVIEW);
+				return;
+			}
+
+				const dtName = data.doctype_name || this.session?.target_doctype_name || "";
+				if (dtName && this.session) this.session.target_doctype_name = dtName;
+
+				if (dtName) {
+					const slug = frappe.router.slug(dtName);
+					frappe.router.routes[slug] = { doctype: dtName };
+					if (frappe.boot.user && Array.isArray(frappe.boot.user.can_read)) {
+						if (!frappe.boot.user.can_read.includes(dtName)) {
+							frappe.boot.user.can_read.push(dtName);
+						}
+					}
+				}
+
+				let successText = dtName
+					? __("DocType '{0}' created successfully!", [dtName])
+					: __("DocType created successfully!");
+				const ac = data.auto_created || {};
+				if (ac.modules?.length) successText += "\n" + __("Modules created: ") + ac.modules.join(", ");
+				if (ac.doctypes?.length) successText += "\n" + __("DocTypes created: ") + ac.doctypes.join(", ");
+				this.messages.push({ role: "system", text: successText });
+				this._setState(STATE.DONE);
+			},
+			error: () => {
+				this.messages.push({ role: "assistant", text: __("Execution failed. Please try again.") });
+				this._setState(STATE.SCHEMA_REVIEW);
+			},
+		});
+	}
+
+	// ── Partial regeneration ────────────────────────────────────────────
+
+	_onPartialRegen(target) {
+		const $section = this.$thread.find(`[data-regen-target="${target}"]`);
+		const $existing = $section.find(".studio-regen-input");
+		if ($existing.length) { $existing.remove(); return; }
+
+		const $bar = $(`<div class="studio-regen-input">
+			<input type="text" placeholder="${__("What should change?")}">
+			<button class="btn btn-primary btn-xs">${__("Go")}</button>
+		</div>`);
+		const $input = $bar.find("input");
+		const $go = $bar.find("button");
+
+		const submit = () => {
+			const instruction = ($input.val() || "").trim();
+			if (!instruction) return;
+			$bar.remove();
+			this._callPartialRevise(target, instruction);
+		};
+
+		$input.on("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+		$go.on("click", submit);
+
+		$section.find(".studio-section-header").after($bar);
+		$input.focus();
+	}
+
+	_callPartialRevise(target, instruction) {
+		this.messages.push({ role: "user", text: `Regenerate ${target}: ${instruction}` });
+		this.partialTarget = target;
+		this._setState(STATE.PARTIAL_LOADING);
+
+		frappe.call({
+			method: `${API}.partial_revise`,
+			args: { session_name: this.session.name, target, instruction },
+			callback: (r) => {
+				const data = r?.message || {};
+				this.partialTarget = null;
+				if (!data.schema) {
+					this.messages.push({ role: "assistant", text: __("Partial revision failed. Please try again.") });
+					this._setState(STATE.SCHEMA_REVIEW);
+					return;
+				}
+				this._updateSessionFromResponse(data);
+				this.messages.push({ role: "assistant", text: data.schema.summary || __("Section updated."), html: this._schemaHTML(data.schema) });
+				this._setState(STATE.SCHEMA_REVIEW);
+			},
+			error: () => {
+				this.partialTarget = null;
+				this.messages.push({ role: "assistant", text: __("Partial revision failed. Please try again.") });
+				this._setState(STATE.SCHEMA_REVIEW);
+			},
+		});
+	}
+
+	// ── Version restore ─────────────────────────────────────────────────
+
+	_onRestoreVersion(versionName) {
+		frappe.call({
+			method: `${API}.restore_version`,
+			args: { session_name: this.session.name, version_name: versionName },
+			callback: (r) => {
+				const data = r?.message || {};
+				this._updateSessionFromResponse(data);
+				this.messages.push({ role: "system", text: __("Version restored.") });
+				if (data.phase === "plan") {
+					if (data.plan) this.messages.push({ role: "assistant", html: this._planHTML(data.plan) });
+					this._setState(STATE.PLAN_REVIEW);
+				} else {
+					if (data.schema) this.messages.push({ role: "assistant", html: this._schemaHTML(data.schema) });
+					this._setState(STATE.SCHEMA_REVIEW);
+				}
+			},
+		});
+	}
+
+	_onDeleteSession() {
+		if (!this.session?.name) return;
+		frappe.confirm(__("Delete this session and all related data?"), () => {
+			frappe.call({
+				method: `${API}.delete_session`,
+				args: { session_name: this.session.name },
+				callback: () => {
+					frappe.show_alert({ message: __("Session deleted"), indicator: "green" });
+					this.session = null;
+					this._setState(STATE.NO_SESSION);
+					frappe.set_route("ai-doctype-studio");
+					this._loadSessions();
+				},
+			});
+		});
+	}
+
+	// ── Plan HTML ───────────────────────────────────────────────────────
+
+	_planHTML(plan) {
+		const esc = frappe.utils.escape_html;
+		let h = `<div class="studio-plan-section">`;
+		if (plan.doctype_name) {
+			h += `<h6>${__("DocType Name")}: ${esc(plan.doctype_name)}</h6>`;
+		}
+		h += `<p>${esc(plan.summary || "")}</p>`;
+
+		const modBadge = plan.module_exists
+			? `<span class="studio-badge studio-badge-exists">${__("exists")}</span>`
+			: `<span class="studio-badge studio-badge-new">${__("will be created")}</span>`;
+		h += `<h6>${__("Module")}: ${esc(plan.module || "Custom")} ${modBadge}</h6>`;
+
+		const refs = plan.referenced_doctypes || [];
+		if (refs.length) {
+			h += `<h6>${__("Referenced DocTypes")}</h6><ul>`;
+			for (const r of refs) h += `<li><strong>${esc(r.name)}</strong>: ${esc(r.reason || "")}</li>`;
+			h += `</ul>`;
+		}
+
+		const children = plan.child_tables_needed || [];
+		if (children.length) {
+			h += `<h6>${__("Child Tables to Create")}</h6><ul>`;
+			for (const c of children) h += `<li><strong>${esc(c.name)}</strong>: ${esc(c.purpose || "")}</li>`;
+			h += `</ul>`;
+		}
+
+		const keyFields = plan.key_fields_planned || [];
+		if (keyFields.length) {
+			h += `<h6>${__("Key Fields Planned")}</h6><ul>`;
+			for (const f of keyFields) h += `<li>${esc(f)}</li>`;
+			h += `</ul>`;
+		}
+
+		h += `</div>`;
+		return h;
+	}
+
+	// ── Schema HTML ─────────────────────────────────────────────────────
+
+	_schemaHTML(schema) {
+		const esc = frappe.utils.escape_html;
+		const canRegen = this.state === STATE.SCHEMA_REVIEW;
+		let h = `<div class="studio-plan-section">`;
+		h += `<p>${esc(schema.summary || "")}</p>`;
+		h += `<h6>${__("Module")}: ${esc(schema.module || "Custom")}</h6>`;
+
+		const main = schema.main_doctype || {};
+		if (main.name) h += `<h6>${__("DocType Name")}: ${esc(main.name)}</h6>`;
+		if (main.description) h += `<p><em>${esc(main.description)}</em></p>`;
+
+		const meta = [];
+		if (main.autoname) meta.push(`${__("Naming")}: ${esc(main.autoname)}`);
+		if (main.is_submittable) meta.push(__("Submittable"));
+		if (main.issingle) meta.push(__("Single"));
+		if (main.quick_entry) meta.push(__("Quick Entry"));
+		if (main.track_changes) meta.push(__("Track Changes"));
+		if (meta.length) h += `<p class="text-muted" style="font-size:var(--text-sm)">${meta.join(" · ")}</p>`;
+
+		h += this._fieldTableHTML(main.fields || [], __("Main DocType Fields"), canRegen ? "main" : null);
+
+		for (const child of (schema.child_doctypes || [])) {
+			const childTarget = canRegen ? `child:${child.name || ""}` : null;
+			h += `<div class="studio-child-block" data-regen-target="${esc(childTarget || "")}">`;
+			h += this._sectionHeaderHTML(__("Child Table") + ": " + esc(child.name || "Unnamed"), childTarget);
+			if (child.description) h += `<p style="font-size:var(--text-sm)">${esc(child.description)}</p>`;
+			h += this._fieldTableInner(child.fields || []);
+			h += `</div>`;
+		}
+
+		h += `</div>`;
+		return h;
+	}
+
+	_sectionHeaderHTML(title, regenTarget) {
+		let h = `<div class="studio-section-header"><h6>${title}</h6>`;
+		if (regenTarget) {
+			h += `<button class="studio-regen-btn" onclick="cur_studio._onPartialRegen('${frappe.utils.escape_html(regenTarget)}')">${__("Regenerate")}</button>`;
+		}
+		h += `</div>`;
+		return h;
+	}
+
+	_fieldTableHTML(fields, title, regenTarget) {
+		if (!fields.length) return "";
+		let h = `<div data-regen-target="${frappe.utils.escape_html(regenTarget || "")}">`;
+		h += this._sectionHeaderHTML(title, regenTarget);
+		h += this._fieldTableInner(fields);
+		h += `</div>`;
+		return h;
+	}
+
+	_fieldTableInner(fields) {
+		if (!fields.length) return "";
+		const esc = frappe.utils.escape_html;
+		let h = `<table class="studio-field-table">
+			<thead><tr><th>${__("Label")}</th><th>${__("Fieldname")}</th><th>${__("Type")}</th><th>${__("Options")}</th><th>${__("Reqd")}</th></tr></thead><tbody>`;
+		for (const f of fields) {
+			h += `<tr><td>${esc(f.label || "")}</td><td><code>${esc(f.fieldname || "")}</code></td>
+				<td>${esc(f.fieldtype || "")}</td><td>${esc(f.options || "")}</td><td>${f.reqd ? "&#10003;" : ""}</td></tr>`;
+		}
+		h += `</tbody></table>`;
+		return h;
+	}
+
+	// ── Inspector panel ─────────────────────────────────────────────────
+
+	_renderInspector() {
+		this.$inspector.empty();
+
+		if (!this.session || this.state === STATE.NO_SESSION) {
+			this.$inspector.html(`<div class="studio-inspector-empty">${__("Select a session to see details")}</div>`);
+			return;
+		}
+
+		const s = this.session;
+		const esc = frappe.utils.escape_html;
+
+		// Status card
+		let statusHTML = `<div class="studio-insp-section"><h6>${__("Session")}</h6><div class="studio-status-card">`;
+		statusHTML += `<div class="studio-status-row"><span class="studio-status-label">${__("Status")}</span>
+			<span class="studio-indicator studio-indicator-${this._statusColor(s.status)}">${esc(s.status || "Draft")}</span></div>`;
+		statusHTML += `<div class="studio-status-row"><span class="studio-status-label">${__("Phase")}</span>
+			<span class="studio-status-value">${esc(this._phaseLabel(s.current_phase))}</span></div>`;
+		if (s.target_doctype_name) {
+			statusHTML += `<div class="studio-status-row"><span class="studio-status-label">${__("DocType")}</span>
+				<span class="studio-status-value">${esc(s.target_doctype_name)}</span></div>`;
+		}
+		if (s.started_on) {
+			statusHTML += `<div class="studio-status-row"><span class="studio-status-label">${__("Started")}</span>
+				<span class="studio-status-value">${frappe.datetime.prettyDate(s.started_on)}</span></div>`;
+		}
+		statusHTML += `</div></div>`;
+		this.$inspector.append(statusHTML);
+
+		// Dependencies
+		if (this.plan || this.schema) {
+			let depHTML = `<div class="studio-insp-section"><h6>${__("Dependencies")}</h6><ul class="studio-dep-list">`;
+			const moduleName = (this.schema || this.plan || {}).module || "Custom";
+			depHTML += `<li>${__("Module")}: <strong>${esc(moduleName)}</strong></li>`;
+			const children = (this.plan?.child_tables_needed || this.schema?.child_doctypes || []);
+			for (const c of children) {
+				depHTML += `<li>${__("Child Table")}: <strong>${esc(c.name || c.purpose || "")}</strong></li>`;
+			}
+			depHTML += `</ul></div>`;
+			this.$inspector.append(depHTML);
+		}
+
+		// Warnings
+		if (s.latest_error) {
+			let warnHTML = `<div class="studio-insp-section"><h6>${__("Warnings")}</h6><ul class="studio-warning-list">`;
+			try {
+				const errs = JSON.parse(s.latest_error);
+				if (Array.isArray(errs)) {
+					for (const e of errs) warnHTML += `<li>${esc(e.message || e)}</li>`;
+				} else {
+					warnHTML += `<li>${esc(s.latest_error.substring(0, 300))}</li>`;
+				}
+			} catch {
+				warnHTML += `<li>${esc(s.latest_error.substring(0, 300))}</li>`;
+			}
+			warnHTML += `</ul></div>`;
+			this.$inspector.append(warnHTML);
+		}
+
+		// Versions
+		if (this.versions.length) {
+			let verHTML = `<div class="studio-insp-section"><h6>${__("Versions")}</h6><ul class="studio-version-list">`;
+			for (const v of this.versions) {
+				const statusBadge = v.status === "Applied"
+					? `<span class="studio-badge studio-badge-exists">${__("Applied")}</span>`
+					: v.status === "Superseded"
+						? `<span class="studio-badge" style="opacity:0.5">${__("Superseded")}</span>`
+						: `<span class="studio-badge studio-badge-new">${__("Draft")}</span>`;
+				const restoreBtn = (v.status !== "Applied" && this.state !== STATE.DONE)
+					? `<button class="btn btn-default btn-xs" data-version="${v.name}">${__("Restore")}</button>`
+					: "";
+				verHTML += `<li class="studio-version-item">
+					<div class="studio-version-info">
+						<span class="studio-version-label">#${v.version_no} (${esc(v.phase)})</span>
+						<span class="studio-version-meta">${statusBadge}</span>
+					</div>${restoreBtn}</li>`;
+			}
+			verHTML += `</ul></div>`;
+			const $ver = $(verHTML);
+			$ver.find("[data-version]").on("click", function () {
+				cur_studio._onRestoreVersion($(this).data("version"));
+			});
+			this.$inspector.append($ver);
+		}
+
+		// Actions
+		let actHTML = `<div class="studio-insp-section">`;
+		if (this.state !== STATE.DONE) {
+			actHTML += `<button class="btn btn-danger btn-xs btn-block" id="studio-delete-session">${__("Delete Session")}</button>`;
+		} else {
+			if (this.session.target_doctype_name) {
+				actHTML += `<a class="btn btn-primary btn-sm btn-block" href="/app/doctype/${encodeURIComponent(this.session.target_doctype_name)}">${__("Open DocType")}</a>`;
+			}
+			actHTML += `<button class="btn btn-danger btn-xs btn-block mt-2" id="studio-delete-session">${__("Delete Session")}</button>`;
+		}
+		actHTML += `</div>`;
+		const $act = $(actHTML);
+		$act.find("#studio-delete-session").on("click", () => this._onDeleteSession());
+		this.$inspector.append($act);
+	}
+}
+
+var cur_studio;
+frappe.pages["ai-doctype-studio"].on_page_load = (function (original) {
+	return function (wrapper) {
+		original(wrapper);
+		cur_studio = wrapper.studio;
+	};
+})(frappe.pages["ai-doctype-studio"].on_page_load);

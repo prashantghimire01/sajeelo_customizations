@@ -156,6 +156,8 @@ PASS1_SYSTEM_PROMPT = (
 	"Return a JSON object with this exact structure:\n"
 	"{\n"
 	'  "plan": {\n'
+	'    "doctype_name": "The appropriate name for this DocType in Title Case (e.g. Sales Order, Employee Checkin). '
+	"Must be a valid Frappe DocType name: Title Case, no special characters, concise and descriptive.\",\n"
 	'    "summary": "A clear natural-language explanation of the plan for a non-technical user.",\n'
 	'    "module": "The module name to use",\n'
 	'    "module_exists": true or false,\n'
@@ -217,6 +219,7 @@ PASS2_SYSTEM_PROMPT = (
 	'    "summary": "A detailed natural-language description of the complete schema.",\n'
 	'    "module": "module name",\n'
 	'    "main_doctype": {\n'
+	'      "name": "The DocType name in Title Case (e.g. Sales Order, Employee Checkin)",\n'
 	'      "description": "DocType description",\n'
 	'      "autoname": "naming pattern e.g. field:title or autoincrement or PREFIX-.#####",\n'
 	'      "issingle": false,\n'
@@ -770,7 +773,7 @@ def _ensure_module_exists(module_name: str | None) -> str:
 		return module_name
 
 	try:
-		doc = frappe.get_doc({"doctype": "Module Def", "module_name": module_name, "custom": 1})
+		doc = frappe.get_doc({"doctype": "Module Def", "module_name": module_name, "custom": 0})
 		doc.insert(ignore_permissions=True)
 		frappe.db.commit()
 		return module_name
@@ -1086,7 +1089,7 @@ def execute_plan(final_schema: str) -> dict[str, Any]:
 		doc = frappe.new_doc("DocType")
 		doc.name = child_name
 		doc.module = module
-		doc.custom = 1
+		doc.custom = 0
 		doc.istable = 1
 		doc.description = child.get("description", "")
 		for field_data in child_bp.get("fields", []):
@@ -1099,6 +1102,7 @@ def execute_plan(final_schema: str) -> dict[str, Any]:
 	main = schema.get("main_doctype", {})
 	main["module"] = module
 	blueprint = _sanitize_blueprint(main)
+	blueprint["custom"] = 0
 
 	return {"blueprint": blueprint, "auto_created": auto_created}
 
