@@ -18,8 +18,11 @@ const STATE = Object.freeze({
 	NO_SESSION: "no_session",
 	INITIAL: "initial",
 	PASS1_LOADING: "pass1_loading",
+	CLARIFYING: "clarifying",
+	CLARIFICATION_LOADING: "clarification_loading",
 	PLAN_REVIEW: "plan_review",
 	PLAN_REVISION_LOADING: "plan_revision_loading",
+	VARIANT_REVIEW: "variant_review",
 	PASS2_LOADING: "pass2_loading",
 	SCHEMA_REVIEW: "schema_review",
 	SCHEMA_REVISION_LOADING: "schema_revision_loading",
@@ -39,8 +42,13 @@ class AIDocTypeStudio {
 		this.messages = [];
 		this.versions = [];
 		this.partialTarget = null;
+		this.clarificationQuestions = [];
+		this.variants = [];
+		this.generateVariants = false;
+		this.includeWorkflow = false;
 		this._buildLayout();
 		this._loadSessions();
+		this._render();
 	}
 
 	onShow() {
@@ -93,8 +101,33 @@ class AIDocTypeStudio {
 
 		this.$inputArea = $(`<div class="studio-input-area"></div>`);
 
-		this.$refToggle = $(`<button class="btn btn-xs btn-default" style="margin-bottom:8px">${__("@ Reference")}</button>`);
+		this.$toggleRow = $(`<div class="studio-toggle-row"></div>`);
+
+		this.$refToggle = $(`<button class="btn btn-xs btn-default">${__("@ Reference")}</button>`);
 		this.$refToggle.on("click", () => this._toggleRefBar());
+
+		this.$variantsToggle = $(`<label class="studio-variants-toggle">
+			<input type="checkbox" class="studio-variants-checkbox">
+			<span class="studio-variants-slider"></span>
+			<span class="studio-variants-label">${__("Generate Variants")}</span>
+		</label>`);
+		this.$variantsCheckbox = this.$variantsToggle.find("input");
+		this.$variantsCheckbox.on("change", () => {
+			this.generateVariants = this.$variantsCheckbox.prop("checked");
+		});
+
+		this.$workflowToggle = $(`<label class="studio-variants-toggle">
+			<input type="checkbox" class="studio-variants-checkbox">
+			<span class="studio-variants-slider"></span>
+			<span class="studio-variants-label">${__("Include Workflow")}</span>
+		</label>`);
+		this.$workflowCheckbox = this.$workflowToggle.find("input");
+		this.$workflowCheckbox.on("change", () => {
+			this.includeWorkflow = this.$workflowCheckbox.prop("checked");
+		});
+
+		this.$toggleRow.append(this.$refToggle, this.$workflowToggle, this.$variantsToggle);
+
 		this.$refBar = $(`<div class="studio-ref-bar" style="display:none"></div>`);
 		this._buildRefBar();
 
@@ -108,7 +141,7 @@ class AIDocTypeStudio {
 
 		this.$actions = $(`<div class="studio-actions"></div>`);
 
-		this.$inputArea.append(this.$refToggle, this.$refBar, this.$textarea, this.$actions);
+		this.$inputArea.append(this.$toggleRow, this.$refBar, this.$textarea, this.$actions);
 		this.$chat.append(this.$thread, this.$inputArea);
 	}
 
@@ -211,12 +244,12 @@ class AIDocTypeStudio {
 	}
 
 	_statusColor(status) {
-		const map = { Draft: "gray", Planning: "blue", Planned: "blue", Generating: "blue", Generated: "orange", Applying: "orange", Applied: "green", Failed: "red" };
+		const map = { Draft: "gray", Clarifying: "blue", Planning: "blue", Planned: "blue", Generating: "blue", Generated: "orange", Applying: "orange", Applied: "green", Failed: "red" };
 		return map[status] || "gray";
 	}
 
 	_phaseLabel(phase) {
-		const map = { initial: __("Initial"), plan: __("Plan Review"), schema: __("Schema Review"), done: __("Done") };
+		const map = { initial: __("Initial"), clarifying: __("Clarifying"), plan: __("Plan Review"), schema: __("Schema Review"), done: __("Done") };
 		return map[phase] || phase;
 	}
 
@@ -228,6 +261,10 @@ class AIDocTypeStudio {
 		this.schema = null;
 		this.messages = [];
 		this.versions = [];
+		this.clarificationQuestions = [];
+		this.variants = [];
+		this.includeWorkflow = false;
+		this.$workflowCheckbox.prop("checked", false);
 		this._setState(STATE.INITIAL);
 		frappe.set_route("ai-doctype-studio");
 		this._renderSessionList();
@@ -250,10 +287,29 @@ class AIDocTypeStudio {
 				}));
 				this.versions = data.versions || [];
 
+				this.includeWorkflow = !!data.include_workflow;
+				this.$workflowCheckbox.prop("checked", this.includeWorkflow);
+
+				if (data.clarification) {
+					this.clarificationQuestions = data.clarification.questions || [];
+				}
+
+				const planData = data.plan || {};
+				if (planData.variants) {
+					this.variants = planData.variants;
+				}
+
 				const phase = data.current_phase;
 				if (phase === "done") this._setState(STATE.DONE);
 				else if (phase === "schema") this._setState(STATE.SCHEMA_REVIEW);
-				else if (phase === "plan") this._setState(STATE.PLAN_REVIEW);
+				else if (phase === "plan") {
+					if (this.variants.length) {
+						this._setState(STATE.VARIANT_REVIEW);
+					} else {
+						this._setState(STATE.PLAN_REVIEW);
+					}
+				}
+				else if (phase === "clarifying") this._setState(STATE.CLARIFYING);
 				else this._setState(STATE.INITIAL);
 
 				frappe.set_route("ai-doctype-studio", name);
@@ -296,8 +352,19 @@ class AIDocTypeStudio {
 	}
 
 	_renderTextarea() {
-		const loading = [STATE.PASS1_LOADING, STATE.PLAN_REVISION_LOADING, STATE.PASS2_LOADING, STATE.SCHEMA_REVISION_LOADING, STATE.PARTIAL_LOADING, STATE.EXECUTING].includes(this.state);
-		this.$textarea.prop("disabled", loading || this.state === STATE.DONE || this.state === STATE.NO_SESSION);
+		const loading = [STATE.PASS1_LOADING, STATE.CLARIFICATION_LOADING, STATE.PLAN_REVISION_LOADING, STATE.PASS2_LOADING, STATE.SCHEMA_REVISION_LOADING, STATE.PARTIAL_LOADING, STATE.EXECUTING].includes(this.state);
+		const hiddenStates = [STATE.CLARIFYING, STATE.VARIANT_REVIEW];
+		this.$textarea.prop("disabled", loading || this.state === STATE.DONE || this.state === STATE.NO_SESSION || hiddenStates.includes(this.state));
+
+		if (hiddenStates.includes(this.state)) {
+			this.$textarea.hide();
+		} else {
+			this.$textarea.show();
+		}
+
+		this.$toggleRow.toggle(this.state !== STATE.NO_SESSION);
+		this.$variantsToggle.toggle(this.state === STATE.CLARIFYING);
+		this.$workflowToggle.toggle([STATE.INITIAL, STATE.CLARIFYING].includes(this.state));
 
 		const placeholders = {
 			[STATE.NO_SESSION]: __("Select or create a session to begin..."),
@@ -334,6 +401,14 @@ class AIDocTypeStudio {
 			this.$thread.append(this._renderMsg(msg));
 		}
 
+		if (this.state === STATE.CLARIFYING && this.clarificationQuestions.length) {
+			this.$thread.append(this._renderClarificationForm());
+		}
+
+		if (this.state === STATE.VARIANT_REVIEW && this.variants.length) {
+			this.$thread.append(this._renderVariantCards());
+		}
+
 		if (this.plan && this.state === STATE.PLAN_REVIEW) {
 			const last = this.$thread.children().last();
 			if (last.length && !last.find(".studio-plan-section").length) {
@@ -349,7 +424,8 @@ class AIDocTypeStudio {
 		}
 
 		const loadingLabels = {
-			[STATE.PASS1_LOADING]: __("Analyzing requirements and system catalog"),
+			[STATE.PASS1_LOADING]: __("Analyzing requirements and generating clarifying questions"),
+			[STATE.CLARIFICATION_LOADING]: __("Generating plan from your answers"),
 			[STATE.PLAN_REVISION_LOADING]: __("Revising the plan"),
 			[STATE.PASS2_LOADING]: __("Generating complete schema"),
 			[STATE.SCHEMA_REVISION_LOADING]: __("Revising the schema"),
@@ -358,7 +434,7 @@ class AIDocTypeStudio {
 		};
 		if (loadingLabels[this.state]) {
 			this.$thread.append($(`<div class="studio-msg studio-msg-assistant">
-				<div class="studio-msg-role">${__("AI")}</div>
+				<div class="studio-msg-role">${__("Sajju")}</div>
 				<span>${frappe.utils.escape_html(loadingLabels[this.state])}</span><span class="studio-loading-dots"></span>
 			</div>`));
 		}
@@ -371,7 +447,7 @@ class AIDocTypeStudio {
 		if (msg.role === "system") {
 			return $(`<div class="${cls}">${frappe.utils.escape_html(msg.text)}</div>`);
 		}
-		const label = msg.role === "user" ? __("You") : __("AI");
+		const label = msg.role === "user" ? __("You") : __("Sajju");
 		const $el = $(`<div class="${cls}"><div class="studio-msg-role">${label}</div><div class="studio-msg-body"></div></div>`);
 		if (msg.html) {
 			$el.find(".studio-msg-body").html(msg.html);
@@ -379,6 +455,77 @@ class AIDocTypeStudio {
 			$el.find(".studio-msg-body").text(msg.text || "");
 		}
 		return $el;
+	}
+
+	// ── Clarification form ──────────────────────────────────────────────
+
+	_renderClarificationForm() {
+		const esc = frappe.utils.escape_html;
+		const $form = $(`<div class="studio-clarification-form">
+			<div class="studio-clarification-header">${__("Please answer these questions to help generate a better plan:")}</div>
+		</div>`);
+
+		for (const q of this.clarificationQuestions) {
+			const hint = q.hint ? `<div class="studio-clarification-hint">${esc(q.hint)}</div>` : "";
+			const $qBlock = $(`<div class="studio-clarification-question" data-qid="${esc(q.id)}">
+				<label class="studio-clarification-label">${esc(q.question)}</label>
+				${hint}
+				<textarea class="studio-clarification-answer" rows="2" placeholder="${__("Your answer...")}"></textarea>
+			</div>`);
+			$form.append($qBlock);
+		}
+
+		const $submitRow = $(`<div class="studio-clarification-actions"></div>`);
+		const $submitBtn = $(`<button class="btn btn-primary btn-sm">${__("Submit Answers")}</button>`);
+		$submitBtn.on("click", () => this._onSubmitClarification());
+		$submitRow.append($submitBtn);
+		$form.append($submitRow);
+
+		return $form;
+	}
+
+	// ── Variant cards ───────────────────────────────────────────────────
+
+	_renderVariantCards() {
+		const esc = frappe.utils.escape_html;
+		const $container = $(`<div class="studio-variant-container">
+			<div class="studio-variant-header">${__("Choose a plan variant:")}</div>
+			<div class="studio-variant-cards"></div>
+		</div>`);
+
+		const $cards = $container.find(".studio-variant-cards");
+		const levelConfig = {
+			basic: { label: __("Basic"), color: "green" },
+			intermediate: { label: __("Intermediate"), color: "blue" },
+			advanced: { label: __("Advanced"), color: "orange" },
+		};
+
+		for (let i = 0; i < this.variants.length; i++) {
+			const v = this.variants[i];
+			const level = v.level || "unknown";
+			const plan = v.plan || v;
+			const config = levelConfig[level] || { label: level, color: "gray" };
+
+			const refs = (plan.referenced_doctypes || []).length;
+			const children = (plan.child_tables_needed || []).length;
+			const fields = (plan.key_fields_planned || []).length;
+
+			const $card = $(`<div class="studio-variant-card" data-index="${i}">
+				<div class="studio-variant-badge studio-variant-badge-${esc(level)}">${config.label}</div>
+				<div class="studio-variant-summary">${esc(plan.summary || "")}</div>
+				<div class="studio-variant-stats">
+					<span>${fields} ${__("fields")}</span>
+					<span>${children} ${__("child tables")}</span>
+					<span>${refs} ${__("references")}</span>
+				</div>
+				<button class="btn btn-sm btn-default studio-variant-select">${__("Select")}</button>
+			</div>`);
+
+			$card.find(".studio-variant-select").on("click", () => this._onSelectVariant(i));
+			$cards.append($card);
+		}
+
+		return $container;
 	}
 
 	// ── Action buttons ──────────────────────────────────────────────────
@@ -419,23 +566,116 @@ class AIDocTypeStudio {
 
 		frappe.call({
 			method: `${API}.create_session`,
-			args: { prompt },
+			args: { prompt, include_workflow: this.includeWorkflow ? 1 : 0 },
 			callback: (r) => {
 				const data = r?.message;
-				if (!data?.plan) {
-					this.messages.push({ role: "assistant", text: __("Failed to generate plan. Please try again.") });
+				if (!data?.questions || !data.questions.length) {
+					this.messages.push({ role: "assistant", text: __("Failed to generate questions. Please try again.") });
 					this._setState(STATE.INITIAL);
 					return;
 				}
 				this._updateSessionFromResponse(data);
-				this.messages.push({ role: "assistant", text: data.plan.summary || "", html: this._planHTML(data.plan) });
-				this._setState(STATE.PLAN_REVIEW);
+				this.clarificationQuestions = data.questions;
+
+				let qText = __("Before I generate the plan, I have a few questions:");
+				data.questions.forEach((q, i) => {
+					qText += `\n${i + 1}. ${q.question}`;
+				});
+				this.messages.push({ role: "assistant", text: qText });
+
+				this._setState(STATE.CLARIFYING);
 				frappe.set_route("ai-doctype-studio", data.session_name);
 				this._loadSessions();
 			},
 			error: () => {
 				this.messages.push({ role: "assistant", text: __("An error occurred. Please try again.") });
 				this._setState(STATE.INITIAL);
+			},
+		});
+	}
+
+	_onSubmitClarification() {
+		const $questions = this.$thread.find(".studio-clarification-question");
+		const answers = [];
+		let hasEmpty = false;
+
+		$questions.each(function () {
+			const qid = $(this).data("qid");
+			const answer = $(this).find(".studio-clarification-answer").val()?.trim() || "";
+			if (!answer) hasEmpty = true;
+			answers.push({ id: qid, answer });
+		});
+
+		if (hasEmpty) {
+			frappe.show_alert({ message: __("Please answer all questions"), indicator: "orange" });
+			return;
+		}
+
+		let answersDisplay = "";
+		for (const ans of answers) {
+			const q = this.clarificationQuestions.find(q => q.id === ans.id);
+			if (q) answersDisplay += `${q.question}\n${ans.answer}\n\n`;
+		}
+		this.messages.push({ role: "user", text: answersDisplay.trim() });
+
+		this._setState(STATE.CLARIFICATION_LOADING);
+
+		frappe.call({
+			method: `${API}.submit_clarification`,
+			args: {
+				session_name: this.session.name,
+				answers: JSON.stringify(answers),
+				generate_variants: this.generateVariants ? 1 : 0,
+			},
+			callback: (r) => {
+				const data = r?.message || {};
+				this._updateSessionFromResponse(data);
+
+				if (data.variants && data.variants.length) {
+					this.variants = data.variants;
+					const summary = __("I've generated 3 plan variants for you to choose from: Basic, Intermediate, and Advanced.");
+					this.messages.push({ role: "assistant", text: summary });
+					this._setState(STATE.VARIANT_REVIEW);
+				} else if (data.plan) {
+					this.messages.push({ role: "assistant", text: data.plan.summary || "", html: this._planHTML(data.plan) });
+					this._setState(STATE.PLAN_REVIEW);
+				} else {
+					this.messages.push({ role: "assistant", text: __("Failed to generate plan. Please try again.") });
+					this._setState(STATE.CLARIFYING);
+				}
+			},
+			error: () => {
+				this.messages.push({ role: "assistant", text: __("An error occurred. Please try again.") });
+				this._setState(STATE.CLARIFYING);
+			},
+		});
+	}
+
+	_onSelectVariant(index) {
+		const variant = this.variants[index];
+		const level = variant?.level || "unknown";
+		this.messages.push({ role: "system", text: __("Selected the {0} variant.", [level]) });
+		this._setState(STATE.CLARIFICATION_LOADING);
+
+		frappe.call({
+			method: `${API}.select_variant`,
+			args: { session_name: this.session.name, variant_index: index },
+			callback: (r) => {
+				const data = r?.message || {};
+				this._updateSessionFromResponse(data);
+				this.variants = [];
+
+				if (data.plan) {
+					this.messages.push({ role: "assistant", text: data.plan.summary || "", html: this._planHTML(data.plan) });
+					this._setState(STATE.PLAN_REVIEW);
+				} else {
+					this.messages.push({ role: "assistant", text: __("Failed to select variant. Please try again.") });
+					this._setState(STATE.VARIANT_REVIEW);
+				}
+			},
+			error: () => {
+				this.messages.push({ role: "assistant", text: __("An error occurred. Please try again.") });
+				this._setState(STATE.VARIANT_REVIEW);
 			},
 		});
 	}
@@ -534,6 +774,7 @@ class AIDocTypeStudio {
 				const ac = data.auto_created || {};
 				if (ac.modules?.length) successText += "\n" + __("Modules created: ") + ac.modules.join(", ");
 				if (ac.doctypes?.length) successText += "\n" + __("DocTypes created: ") + ac.doctypes.join(", ");
+				if (ac.workflows?.length) successText += "\n" + __("Workflows created: ") + ac.workflows.join(", ");
 				this.messages.push({ role: "system", text: successText });
 				this._setState(STATE.DONE);
 			},
@@ -697,7 +938,18 @@ class AIDocTypeStudio {
 		if (main.issingle) meta.push(__("Single"));
 		if (main.quick_entry) meta.push(__("Quick Entry"));
 		if (main.track_changes) meta.push(__("Track Changes"));
+		if (main.is_tree) meta.push(__("Tree"));
+		if (main.is_calendar_and_gantt) meta.push(__("Calendar and Gantt"));
+		if (main.track_seen) meta.push(__("Track Seen"));
+		if (main.track_views) meta.push(__("Track Views"));
 		if (meta.length) h += `<p class="text-muted" style="font-size:var(--text-sm)">${meta.join(" · ")}</p>`;
+
+		const settingsInfo = [];
+		if (main.title_field) settingsInfo.push(`${__("Title Field")}: <code>${esc(main.title_field)}</code>`);
+		if (main.search_fields) settingsInfo.push(`${__("Search Fields")}: <code>${esc(main.search_fields)}</code>`);
+		if (main.sort_field) settingsInfo.push(`${__("Sort")}: <code>${esc(main.sort_field)}</code> ${esc(main.sort_order || "DESC")}`);
+		if (main.image_field) settingsInfo.push(`${__("Image Field")}: <code>${esc(main.image_field)}</code>`);
+		if (settingsInfo.length) h += `<p class="text-muted" style="font-size:var(--text-xs)">${settingsInfo.join(" · ")}</p>`;
 
 		h += this._fieldTableHTML(main.fields || [], __("Main DocType Fields"), canRegen ? "main" : null);
 
@@ -708,6 +960,34 @@ class AIDocTypeStudio {
 			if (child.description) h += `<p style="font-size:var(--text-sm)">${esc(child.description)}</p>`;
 			h += this._fieldTableInner(child.fields || []);
 			h += `</div>`;
+		}
+
+		const wf = schema.workflow;
+		if (this.includeWorkflow || (this.session && this.session.include_workflow)) {
+			if (wf && wf.required === true) {
+				const wfTarget = canRegen ? "workflow" : null;
+				h += `<div class="studio-child-block" data-regen-target="${esc(wfTarget || "")}">`;
+				h += this._sectionHeaderHTML(__("Workflow") + ": " + esc(wf.workflow_name || ""), wfTarget);
+
+				h += `<table class="studio-field-table">
+					<thead><tr><th>${__("State")}</th><th>${__("Doc Status")}</th><th>${__("Style")}</th><th>${__("Allow Edit")}</th></tr></thead><tbody>`;
+				for (const s of (wf.states || [])) {
+					h += `<tr><td>${esc(s.state || "")}</td><td>${s.doc_status ?? ""}</td>
+						<td>${esc(s.style || "")}</td><td>${esc(s.allow_edit || "")}</td></tr>`;
+				}
+				h += `</tbody></table>`;
+
+				h += `<table class="studio-field-table" style="margin-top:8px">
+					<thead><tr><th>${__("From State")}</th><th>${__("Action")}</th><th>${__("To State")}</th><th>${__("Allowed Role")}</th></tr></thead><tbody>`;
+				for (const t of (wf.transitions || [])) {
+					h += `<tr><td>${esc(t.state || "")}</td><td>${esc(t.action || "")}</td>
+						<td>${esc(t.next_state || "")}</td><td>${esc(t.allowed || "")}</td></tr>`;
+				}
+				h += `</tbody></table>`;
+				h += `</div>`;
+			} else if (wf && wf.required === false) {
+				h += `<div class="studio-child-block"><p class="text-muted" style="font-size:var(--text-sm)"><em>${__("AI determined no workflow is needed for this DocType")}</em></p></div>`;
+			}
 		}
 
 		h += `</div>`;
@@ -758,7 +1038,6 @@ class AIDocTypeStudio {
 		const s = this.session;
 		const esc = frappe.utils.escape_html;
 
-		// Status card
 		let statusHTML = `<div class="studio-insp-section"><h6>${__("Session")}</h6><div class="studio-status-card">`;
 		statusHTML += `<div class="studio-status-row"><span class="studio-status-label">${__("Status")}</span>
 			<span class="studio-indicator studio-indicator-${this._statusColor(s.status)}">${esc(s.status || "Draft")}</span></div>`;
@@ -768,6 +1047,12 @@ class AIDocTypeStudio {
 			statusHTML += `<div class="studio-status-row"><span class="studio-status-label">${__("DocType")}</span>
 				<span class="studio-status-value">${esc(s.target_doctype_name)}</span></div>`;
 		}
+		if (s.include_workflow) {
+			const wfStatus = this.schema?.workflow?.required === true
+				? `<span class="studio-badge studio-badge-exists">${__("Generated")}</span>`
+				: `<span class="studio-badge studio-badge-new">${__("Enabled")}</span>`;
+			statusHTML += `<div class="studio-status-row"><span class="studio-status-label">${__("Workflow")}</span>${wfStatus}</div>`;
+		}
 		if (s.started_on) {
 			statusHTML += `<div class="studio-status-row"><span class="studio-status-label">${__("Started")}</span>
 				<span class="studio-status-value">${frappe.datetime.prettyDate(s.started_on)}</span></div>`;
@@ -775,7 +1060,6 @@ class AIDocTypeStudio {
 		statusHTML += `</div></div>`;
 		this.$inspector.append(statusHTML);
 
-		// Dependencies
 		if (this.plan || this.schema) {
 			let depHTML = `<div class="studio-insp-section"><h6>${__("Dependencies")}</h6><ul class="studio-dep-list">`;
 			const moduleName = (this.schema || this.plan || {}).module || "Custom";
@@ -788,7 +1072,6 @@ class AIDocTypeStudio {
 			this.$inspector.append(depHTML);
 		}
 
-		// Warnings
 		if (s.latest_error) {
 			let warnHTML = `<div class="studio-insp-section"><h6>${__("Warnings")}</h6><ul class="studio-warning-list">`;
 			try {
@@ -805,7 +1088,6 @@ class AIDocTypeStudio {
 			this.$inspector.append(warnHTML);
 		}
 
-		// Versions
 		if (this.versions.length) {
 			let verHTML = `<div class="studio-insp-section"><h6>${__("Versions")}</h6><ul class="studio-version-list">`;
 			for (const v of this.versions) {
@@ -831,7 +1113,6 @@ class AIDocTypeStudio {
 			this.$inspector.append($ver);
 		}
 
-		// Actions
 		let actHTML = `<div class="studio-insp-section">`;
 		if (this.state !== STATE.DONE) {
 			actHTML += `<button class="btn btn-danger btn-xs btn-block" id="studio-delete-session">${__("Delete Session")}</button>`;

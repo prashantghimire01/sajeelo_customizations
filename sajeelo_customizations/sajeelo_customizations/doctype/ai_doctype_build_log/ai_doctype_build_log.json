@@ -50,7 +50,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Stage",
-   "options": "context_build\nai_generate\nnormalize\nresolve_dependencies\ncreate_module\ncreate_child_doctype\ncreate_main_doctype\ndry_run\nfinalize\nerror",
+   "options": "context_build\nai_generate\nnormalize\nresolve_dependencies\ncreate_module\ncreate_child_doctype\ncreate_main_doctype\ncreate_workflow_states\ninject_workflow_field\ncreate_workflow\nworkflow_validation\ndry_run\nfinalize\nerror",
    "reqd": 1
   },
   {
@@ -104,7 +104,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-03-23 20:00:00.000000",
+ "modified": "2026-03-24 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sajeelo Customizations",
  "name": "AI DocType Build Log",

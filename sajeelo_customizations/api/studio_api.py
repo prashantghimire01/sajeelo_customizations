@@ -8,12 +8,17 @@ from frappe import _
 
 from sajeelo_customizations.api.studio_engine import (
 	get_session_doc,
+	run_clarification,
 	run_plan_generation,
+	run_variant_plan_generation,
 	run_schema_generation,
 	run_revision,
 	run_partial_revision,
 	run_execution,
 	restore_version_data,
+	add_message,
+	get_conversation_history,
+	set_conversation_history,
 )
 
 
@@ -80,6 +85,13 @@ def get_session(session_name: str) -> dict[str, Any]:
 		except (json.JSONDecodeError, TypeError):
 			pass
 
+	clarification = None
+	if doc.clarification_json:
+		try:
+			clarification = json.loads(doc.clarification_json)
+		except (json.JSONDecodeError, TypeError):
+			pass
+
 	return {
 		"name": doc.name,
 		"session_title": doc.session_title,
@@ -89,8 +101,10 @@ def get_session(session_name: str) -> dict[str, Any]:
 		"source_prompt": doc.source_prompt,
 		"target_doctype_name": doc.target_doctype_name,
 		"target_module": doc.target_module,
+		"include_workflow": doc.include_workflow,
 		"plan": plan,
 		"schema": schema,
+		"clarification": clarification,
 		"messages": messages,
 		"versions": versions,
 		"auto_created": auto_created,
@@ -101,7 +115,11 @@ def get_session(session_name: str) -> dict[str, Any]:
 
 
 @frappe.whitelist()
-def create_session(prompt: str, doctype_name: str | None = None) -> dict[str, Any]:
+def create_session(
+	prompt: str,
+	doctype_name: str | None = None,
+	include_workflow: int | str = 0,
+) -> dict[str, Any]:
 	if not prompt or not prompt.strip():
 		frappe.throw(_("Please describe the DocType use case first."))
 
@@ -118,16 +136,136 @@ def create_session(prompt: str, doctype_name: str | None = None) -> dict[str, An
 		"target_doctype_name": (doctype_name or "").strip() or None,
 		"status": "Draft",
 		"current_phase": "initial",
+		"include_workflow": int(include_workflow),
 	})
 	session.insert(ignore_permissions=True)
 	frappe.db.commit()
 
-	result = run_plan_generation(session)
+	result = run_clarification(session)
 	session.reload()
 
 	return {
 		"session_name": session.name,
-		"plan": result.get("plan"),
+		"questions": result.get("questions"),
+		"session": _session_summary(session),
+	}
+
+
+@frappe.whitelist()
+def submit_clarification(
+	session_name: str, answers: str, generate_variants: bool = False
+) -> dict[str, Any]:
+	_validate_doctype_permission()
+	session = get_session_doc(session_name)
+
+	if session.current_phase != "clarifying":
+		frappe.throw(_("Session is not in the clarification phase."))
+
+	answers_list = json.loads(answers) if isinstance(answers, str) else answers
+
+	clarification = json.loads(session.clarification_json or "{}")
+	questions = clarification.get("questions", [])
+	clarification["answers"] = answers_list
+	session.clarification_json = json.dumps(clarification, ensure_ascii=False)
+
+	enriched_parts = [session.source_prompt.strip()]
+	enriched_parts.append("\n\nAdditional details from clarification:")
+	for ans in answers_list:
+		q_id = ans.get("id", "")
+		answer_text = ans.get("answer", "").strip()
+		question_text = ""
+		for q in questions:
+			if q.get("id") == q_id:
+				question_text = q.get("question", "")
+				break
+		if question_text and answer_text:
+			enriched_parts.append(f"Q: {question_text}\nA: {answer_text}")
+
+	session.source_prompt = "\n".join(enriched_parts)
+
+	answers_display = ""
+	for ans in answers_list:
+		answer_text = ans.get("answer", "").strip()
+		if answer_text:
+			q_id = ans.get("id", "")
+			for q in questions:
+				if q.get("id") == q_id:
+					answers_display += f"**{q.get('question', '')}**\n{answer_text}\n\n"
+					break
+
+	add_message(session, "user", answers_display.strip() or "Answers submitted")
+
+	conv = get_conversation_history(session)
+	conv.append({"role": "user", "content": answers_display.strip() or "Answers submitted"})
+	set_conversation_history(session, conv)
+
+	session.save(ignore_permissions=True)
+	frappe.db.commit()
+
+	generate_variants = frappe.parse_json(generate_variants) if isinstance(generate_variants, str) else generate_variants
+	if generate_variants:
+		result = run_variant_plan_generation(session)
+		session.reload()
+		return {
+			"variants": result.get("variants"),
+			"session_name": session.name,
+			"session": _session_summary(session),
+		}
+	else:
+		result = run_plan_generation(session)
+		session.reload()
+		return {
+			"plan": result.get("plan"),
+			"session_name": session.name,
+			"session": _session_summary(session),
+		}
+
+
+@frappe.whitelist()
+def select_variant(session_name: str, variant_index: int) -> dict[str, Any]:
+	_validate_doctype_permission()
+	session = get_session_doc(session_name)
+
+	if session.current_phase != "plan":
+		frappe.throw(_("Session is not in the plan phase."))
+
+	plan_data = json.loads(session.current_plan_json or "{}")
+	variants = plan_data.get("variants", [])
+
+	variant_index = int(variant_index)
+	if variant_index < 0 or variant_index >= len(variants):
+		frappe.throw(_("Invalid variant index."))
+
+	chosen = variants[variant_index]
+	plan = chosen.get("plan", chosen)
+	level = chosen.get("level", "unknown")
+
+	session.current_plan_json = json.dumps(plan, ensure_ascii=False)
+
+	ai_doctype_name = (plan.get("doctype_name") or "").strip()
+	if ai_doctype_name:
+		session.target_doctype_name = ai_doctype_name
+
+	summary = plan.get("summary", "")
+	add_message(session, "system", f"Selected the {level} variant.")
+	add_message(session, "assistant", summary)
+
+	conv = get_conversation_history(session)
+	conv.append({"role": "user", "content": f"I choose the {level} variant."})
+	conv.append({"role": "assistant", "content": summary})
+	set_conversation_history(session, conv)
+
+	session.save(ignore_permissions=True)
+	frappe.db.commit()
+
+	from sajeelo_customizations.api.studio_engine import create_version
+	create_version(session, "plan", plan)
+	frappe.db.commit()
+
+	return {
+		"plan": plan,
+		"level": level,
+		"session_name": session.name,
 		"session": _session_summary(session),
 	}
 
@@ -256,6 +394,7 @@ def _session_summary(session) -> dict[str, Any]:
 		"current_phase": session.current_phase,
 		"target_doctype_name": session.target_doctype_name,
 		"target_module": session.target_module,
+		"include_workflow": session.include_workflow,
 		"started_on": str(session.started_on) if session.started_on else "",
 		"completed_on": str(session.completed_on) if session.completed_on else "",
 	}

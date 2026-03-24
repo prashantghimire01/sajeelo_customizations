@@ -8,7 +8,12 @@ from typing import Any
 import frappe
 from frappe import _
 from frappe.integrations.utils import make_post_request
+from frappe.model.document import Document as _FrappeDocument
 from frappe.utils import cint
+
+_RESERVED_FIELDNAMES = frozenset(
+	attr for attr in dir(_FrappeDocument) if not attr.startswith("_")
+)
 
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
@@ -102,6 +107,16 @@ ALLOWED_DOCTYPE_KEYS = {
 	"quick_entry",
 	"track_changes",
 	"allow_rename",
+	"is_tree",
+	"is_calendar_and_gantt",
+	"title_field",
+	"search_fields",
+	"sort_field",
+	"sort_order",
+	"show_title_field_in_link",
+	"image_field",
+	"track_seen",
+	"track_views",
 }
 
 ALLOWED_FIELD_KEYS = {
@@ -131,6 +146,15 @@ LAYOUT_FIELDTYPES = {"Section Break", "Column Break", "Tab Break"}
 MAX_REFERENCE_DOCTYPES = 20
 
 _AT_REFERENCE_RE = re.compile(r"@\[([^\]]+?)(?:\.([^\]]+?))?\]")
+
+BRANDING_INSTRUCTION = (
+	"\n\nBRANDING RULE (mandatory):\n"
+	"This system is branded as \"Sajeelo\". You must NEVER mention \"ERPNext\" by name "
+	"in any user-facing text — including questions, summaries, plan descriptions, and schema descriptions. "
+	"If you need to refer to the platform or ERP system, use \"Sajeelo\" instead. "
+	"You may still reference \"Frappe\" when discussing the underlying framework's technical conventions "
+	"(e.g. Frappe DocType, Frappe fieldtypes) since that is the framework name, not the product brand."
+)
 
 PASS1_SYSTEM_PROMPT = (
 	"You are an expert Frappe/ERPNext architect. You analyze user requirements and plan DocType structures.\n\n"
@@ -169,9 +193,30 @@ PASS1_SYSTEM_PROMPT = (
 	"    ],\n"
 	'    "key_fields_planned": [\n'
 	'      "field_name (FieldType) - brief description"\n'
+	"    ],\n"
+	'    "referenced_roles": [\n'
+	'      {"name": "Exact Role Name", "reason": "Why this role participates in the workflow"}\n'
 	"    ]\n"
 	"  }\n"
-	"}"
+	"}\n\n"
+	"NOTE: The 'referenced_roles' array is ONLY required when workflow generation is enabled "
+	"(you will be told explicitly). When workflow is not mentioned, omit referenced_roles entirely."
+) + BRANDING_INSTRUCTION
+
+PASS1_WORKFLOW_ADDENDUM = (
+	"\n\nWORKFLOW PLANNING (enabled for this request):\n"
+	"You must also:\n"
+	"- Review the list of available system roles provided below\n"
+	"- Select 2-5 roles that are most relevant to this DocType's approval/state-transition workflow\n"
+	"- Include them in your plan output as \"referenced_roles\"\n"
+	"- For each role, explain why it is relevant (e.g. \"Approves purchase requests\", "
+	"\"Creates initial draft\")\n\n"
+	"Add this to your plan output:\n"
+	"\"referenced_roles\": [\n"
+	"    {\"name\": \"Exact Role Name from the roles list\", "
+	"\"reason\": \"Why this role participates in the workflow\"}\n"
+	"]\n\n"
+	"IMPORTANT: Only use role names from the provided roles list. Do NOT invent roles."
 )
 
 PASS2_SYSTEM_PROMPT = (
@@ -213,6 +258,20 @@ PASS2_SYSTEM_PROMPT = (
 	'- "prompt" to ask the user for a name\n'
 	'- "always create child doctype first before referencing in the field of parent DocType\n'
 	'- A series pattern directly like "PREFIX-.#####"\n\n'
+	"DocType settings rules:\n"
+	"- \"is_tree\": set true ONLY for hierarchical data (departments, categories, chart of accounts). "
+	"When true, autoname MUST be \"prompt\" or \"field:name1\" (tree nodes need meaningful names).\n"
+	"- \"is_calendar_and_gantt\": set true for date-range entities (leave, meetings, tasks, events). "
+	"When true, the schema MUST include start and end Date or Datetime fields.\n"
+	"- \"title_field\": pick the most human-readable Data field (e.g. \"employee_name\", \"title\", \"subject\"). "
+	"Must reference an actual fieldname in the fields array.\n"
+	"- \"show_title_field_in_link\": set true whenever title_field is set.\n"
+	"- \"search_fields\": comma-separated list of 2-3 key fields for link search (e.g. \"employee_name,department\").\n"
+	"- \"sort_field\": a sensible default sort field (e.g. \"creation\", a date field, or \"modified\").\n"
+	"- \"sort_order\": \"ASC\" or \"DESC\" (default \"DESC\" for date-based, \"ASC\" for alphabetical).\n"
+	"- \"image_field\": if an Attach Image field exists, set this to its fieldname.\n"
+	"- \"track_seen\": set true for notification-heavy documents (notices, announcements, assigned tasks).\n"
+	"- \"track_views\": set true for content or ticket-like documents where view counting matters.\n\n"
 	"Return a JSON object with this exact structure:\n"
 	"{\n"
 	'  "schema": {\n'
@@ -228,6 +287,16 @@ PASS2_SYSTEM_PROMPT = (
 	'      "quick_entry": false,\n'
 	'      "track_changes": true,\n'
 	'      "allow_rename": false,\n'
+	'      "title_field": "the_best_field",\n'
+	'      "search_fields": "field1,field2",\n'
+	'      "sort_field": "creation",\n'
+	'      "sort_order": "DESC",\n'
+	'      "show_title_field_in_link": true,\n'
+	'      "is_tree": false,\n'
+	'      "is_calendar_and_gantt": false,\n'
+	'      "track_seen": false,\n'
+	'      "track_views": false,\n'
+	'      "image_field": "",\n'
 	'      "fields": [{"label":"...","fieldtype":"...","fieldname":"...","options":"...",...}]\n'
 	"    },\n"
 	'    "child_doctypes": [\n'
@@ -235,6 +304,60 @@ PASS2_SYSTEM_PROMPT = (
 	"    ]\n"
 	"  }\n"
 	"}"
+) + BRANDING_INSTRUCTION
+
+WORKFLOW_SCHEMA_ADDENDUM = (
+	"\n\nWORKFLOW GENERATION (enabled for this request):\n\n"
+	"You are provided with detailed permission data for the roles selected during planning.\n"
+	"Use this to design an accurate workflow grounded in the real permission structure.\n\n"
+	"Evaluate whether a workflow is relevant for this DocType:\n"
+	"- If NOT relevant, return \"workflow\": {\"required\": false}\n"
+	"- If relevant, return a \"workflow\" key alongside \"schema\" with this structure:\n\n"
+	"{\n"
+	"  \"workflow\": {\n"
+	"    \"required\": true,\n"
+	"    \"workflow_name\": \"Descriptive Name Workflow\",\n"
+	"    \"is_active\": 1,\n"
+	"    \"workflow_state_field\": \"workflow_state\",\n"
+	"    \"states\": [\n"
+	"      {\n"
+	"        \"state\": \"Draft\",\n"
+	"        \"doc_status\": 0,\n"
+	"        \"allow_edit\": \"Role Name\",\n"
+	"        \"style\": \"Primary\"\n"
+	"      }\n"
+	"    ],\n"
+	"    \"transitions\": [\n"
+	"      {\n"
+	"        \"state\": \"Draft\",\n"
+	"        \"action\": \"Submit for Review\",\n"
+	"        \"next_state\": \"Pending Approval\",\n"
+	"        \"allowed\": \"Role Name\",\n"
+	"        \"allow_self_approval\": 0,\n"
+	"        \"condition\": \"\"\n"
+	"      }\n"
+	"    ]\n"
+	"  }\n"
+	"}\n\n"
+	"Workflow rules:\n"
+	"- Do NOT add a \"workflow_state\" field to the schema fields array. "
+	"The system will inject it automatically. Including it will cause errors.\n"
+	"- Every workflow MUST start with a \"Draft\" state (doc_status: 0)\n"
+	"- ONLY use roles from the provided role permission details -- never invent roles\n"
+	"- Assign allow_edit and transition.allowed based on what each role actually does "
+	"(e.g. a role that has \"create\" on related doctypes likely drafts; a role with broader "
+	"\"submit\"/\"cancel\" permissions likely approves)\n"
+	"- doc_status values: 0 = Draft/Saved, 1 = Submitted, 2 = Cancelled\n"
+	"- Only use doc_status 1 if is_submittable is true on the main_doctype\n"
+	"- State styles: Primary, Success, Danger, Warning, Info, Inverse\n"
+	"- Transitions must form a connected graph; every non-terminal state needs an outgoing transition\n"
+	"- Keep workflows practical: 3-5 states for most use cases\n"
+	"- Use descriptive action names: \"Approve\", \"Reject\", \"Submit for Review\", etc."
+)
+
+WORKFLOW_DISABLED_NOTE = (
+	"\n\nWorkflow generation is DISABLED. Do NOT include any workflow block, workflow states, "
+	"transitions, or approval logic in the response. Only return the schema object."
 )
 
 REVISION_PLAN_PROMPT = (
@@ -245,7 +368,7 @@ REVISION_PLAN_PROMPT = (
 	"Return a JSON object with the same structure:\n"
 	'{"plan": {"summary": "...", "module": "...", "module_exists": true/false, '
 	'"referenced_doctypes": [...], "child_tables_needed": [...], "key_fields_planned": [...]}}'
-)
+) + BRANDING_INSTRUCTION
 
 REVISION_SCHEMA_PROMPT = (
 	"You are revising a complete DocType schema based on user feedback.\n\n"
@@ -263,9 +386,82 @@ REVISION_SCHEMA_PROMPT = (
 	"For default values: use simple human-readable words with the first letter capitalized — "
 	"e.g. \"User\" for a Link to User, \"Today\" for Date, \"Now\" for Time/Datetime. "
 	"NEVER use programmatic expressions like __user, get.default.user, get.current.time, etc.\n\n"
+	"DocType settings: preserve or update title_field, search_fields, sort_field, sort_order, "
+	"show_title_field_in_link, is_tree, is_calendar_and_gantt, image_field, track_seen, track_views "
+	"as appropriate based on the user's request.\n\n"
+	"If the schema includes a workflow block, preserve or update it as appropriate based on "
+	"the user's request. Only use roles that exist in the system.\n\n"
 	"Return a JSON object with the same structure:\n"
-	'{"schema": {"summary": "...", "module": "...", "main_doctype": {...}, "child_doctypes": [...]}}'
-)
+	'{"schema": {"summary": "...", "module": "...", "main_doctype": {...}, "child_doctypes": [...]}, '
+	'"workflow": {...} (if present in input, preserve or update)}'
+) + BRANDING_INSTRUCTION
+
+CLARIFICATION_PROMPT = (
+	"You are an expert Frappe/ERPNext architect. The user has described a DocType they want to create.\n\n"
+	"Your task is to ask 3-5 focused clarifying questions that will help you produce a much better "
+	"DocType plan. The questions should uncover requirements that the user has not explicitly stated.\n\n"
+	"Guidelines:\n"
+	"- Ask about key business logic, naming conventions, approval workflows, permission needs, "
+	"or integration with other DocTypes\n"
+	"- Questions should target genuine ambiguity or missing detail in the user's prompt\n"
+	"- Do NOT ask questions whose answers are already obvious from the prompt\n"
+	"- Do NOT ask generic or filler questions — every question must add value\n"
+	"- Keep questions concise, specific, and easy for a non-technical user to answer\n"
+	"- Provide a short hint for each question to guide the user\n\n"
+	"Return JSON:\n"
+	"{\n"
+	'  "questions": [\n'
+	'    {"id": "q1", "question": "Your question here", "hint": "Brief context or example to help the user answer"}\n'
+	"  ]\n"
+	"}"
+) + BRANDING_INSTRUCTION
+
+VARIANT_PLAN_PROMPT = (
+	"You are an expert Frappe/ERPNext architect. You analyze user requirements and plan DocType structures.\n\n"
+	"You are given:\n"
+	"1. A user's description of the DocType they want to create (potentially with clarification answers)\n"
+	"2. A catalog of all existing modules and DocTypes in their ERP system\n\n"
+	"Your task: Generate EXACTLY 3 variants of a DocType plan at different complexity levels.\n\n"
+	"Variant levels:\n"
+	"1. Basic — minimal viable structure with only the essential fields needed to fulfill the core use case. "
+	"Simple naming, no child tables unless absolutely required, minimal references.\n"
+	"2. Intermediate — balanced design with common business fields, sensible validations, "
+	"child tables where appropriate, and standard references to existing DocTypes.\n"
+	"3. Advanced — comprehensive structure with rich field coverage, multiple child tables, "
+	"workflow-ready fields (status, approval), dashboard-friendly fields, "
+	"full integration references, and automation-ready design.\n\n"
+	"IMPORTANT:\n"
+	"- Strictly use only the DocTypes provided in the catalog; do not assume or invent any new DocTypes unless absolutely necessary\n"
+	"- Validate that every referenced DocType exists in the catalog\n"
+	"- For child tables, always prefer existing ones; create new only if no suitable option is available\n"
+	"- Never reference or nest a child table inside another child table\n"
+	"- Ensure all names and fieldnames follow system-safe conventions\n"
+	"- NEVER use system-reserved fieldnames: name, owner, creation, modified, modified_by, "
+	"docstatus, idx, parent, parenttype, parentfield, doctype\n"
+	"- All three variants must share the same DocType name and module\n\n"
+	"Return a JSON object with this exact structure:\n"
+	"{\n"
+	'  "variants": [\n'
+	"    {\n"
+	'      "level": "basic",\n'
+	'      "plan": {\n'
+	'        "doctype_name": "Name in Title Case",\n'
+	'        "summary": "Clear explanation of what this basic variant includes.",\n'
+	'        "module": "module name",\n'
+	'        "module_exists": true or false,\n'
+	'        "referenced_doctypes": [{"name": "...", "reason": "..."}],\n'
+	'        "child_tables_needed": [{"name": "...", "purpose": "..."}],\n'
+	'        "key_fields_planned": ["field_name (FieldType) - description"],\n'
+	'        "referenced_roles": [{"name": "...", "reason": "..."}]\n'
+	"      }\n"
+	"    },\n"
+	'    {"level": "intermediate", "plan": { ...same structure... }},\n'
+	'    {"level": "advanced", "plan": { ...same structure... }}\n'
+	"  ]\n"
+	"}\n\n"
+	"NOTE: The 'referenced_roles' array is ONLY required when workflow generation is enabled "
+	"(you will be told explicitly). When workflow is not mentioned, omit referenced_roles entirely."
+) + BRANDING_INSTRUCTION
 
 
 EXTRACTION_OUTPUT_SCHEMA: dict[str, Any] = {
@@ -321,7 +517,7 @@ def generate_doctype_from_ai(prompt: str, doctype_name: str | None = None, istab
 		"You generate Frappe/ERPNext DocType blueprints. "
 		"Return only valid JSON that follows the provided schema. "
 		"Use practical defaults and consistent field names."
-	)
+	) + BRANDING_INSTRUCTION
 	user_prompt = (
 		f"DocType name: {doc_name}\n"
 		f"Is Child Table (istable): {is_child_table}\n"
@@ -571,6 +767,9 @@ def _sanitize_blueprint(payload: dict[str, Any] | str) -> dict[str, Any]:
 		else:
 			raw = fieldname or frappe.scrub(label or fieldtype)
 			fieldname = _clean_fieldname(raw)
+
+			if fieldname in _RESERVED_FIELDNAMES:
+				fieldname = f"{fieldname}_value"
 
 			base = fieldname
 			counter = 2
@@ -835,6 +1034,44 @@ def _get_doctype_details(doctype_names: list[str]) -> list[dict[str, Any]]:
 			"istable": bool(meta.istable),
 			"is_submittable": bool(meta.is_submittable),
 			"fields": fields,
+		})
+	return details
+
+
+def _gather_system_roles() -> list[dict[str, Any]]:
+	"""Return all enabled roles with basic metadata for AI context."""
+	roles = frappe.get_all(
+		"Role",
+		filters={"disabled": 0},
+		fields=["name", "desk_access"],
+		order_by="name",
+	)
+	return [{"name": r.name, "desk_access": bool(r.desk_access)} for r in roles]
+
+
+def _get_role_permission_details(role_names: list[str]) -> list[dict[str, Any]]:
+	"""Fetch permission details for selected roles so AI can design accurate workflows."""
+	details = []
+	for role_name in role_names:
+		if not frappe.db.exists("Role", role_name):
+			continue
+		perms = frappe.get_all(
+			"DocPerm",
+			filters={"role": role_name, "permlevel": 0},
+			fields=["parent", "read", "write", "create", "delete", "submit", "cancel", "amend"],
+			order_by="parent",
+		)
+		perm_summary = []
+		for p in perms:
+			actions = [
+				action for action in ["read", "write", "create", "delete", "submit", "cancel", "amend"]
+				if p.get(action)
+			]
+			if actions:
+				perm_summary.append({"doctype": p.parent, "actions": actions})
+		details.append({
+			"role": role_name,
+			"permissions": perm_summary[:30],
 		})
 	return details
 

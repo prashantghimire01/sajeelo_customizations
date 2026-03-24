@@ -11,14 +11,22 @@ from frappe.utils import now_datetime
 from sajeelo_customizations.api.doctype_ai import (
 	_gather_system_catalog,
 	_get_doctype_details,
+	_gather_system_roles,
+	_get_role_permission_details,
 	_resolve_at_references,
 	_call_openai_chat,
 	_sanitize_blueprint,
 	_ensure_module_exists,
 	PASS1_SYSTEM_PROMPT,
+	PASS1_WORKFLOW_ADDENDUM,
 	PASS2_SYSTEM_PROMPT,
+	WORKFLOW_SCHEMA_ADDENDUM,
+	WORKFLOW_DISABLED_NOTE,
 	REVISION_PLAN_PROMPT,
 	REVISION_SCHEMA_PROMPT,
+	CLARIFICATION_PROMPT,
+	VARIANT_PLAN_PROMPT,
+	BRANDING_INSTRUCTION,
 	MAX_REFERENCE_DOCTYPES,
 )
 
@@ -38,9 +46,13 @@ PARTIAL_REVISION_PROMPT = (
 	"- Labels must not contain '&' or '/' characters — use 'and' or 'or' instead\n"
 	"- Include layout fields (Section Break, Column Break) for good structure\n"
 	"- For Link/Table fields, options must reference existing DocTypes from the schema context\n"
+	"- Preserve DocType settings (title_field, search_fields, etc.) unless changes require updates\n"
 	"- Keep the result production-ready\n\n"
-	'Return JSON: {"fields": [...], "summary": "what changed"}'
-)
+	"If target is 'workflow', return the full workflow object instead of fields:\n"
+	'{"workflow": {...}, "summary": "what changed"}\n\n'
+	"Otherwise return:\n"
+	'{"fields": [...], "summary": "what changed"}'
+) + BRANDING_INSTRUCTION
 
 
 # ─── Session Helpers ──────────────────────────────────────────────────────────
@@ -142,6 +154,78 @@ def log_build_step(
 	return log
 
 
+# ─── Pipeline: Clarification ──────────────────────────────────────────────────
+
+
+def run_clarification(session) -> dict[str, Any]:
+	prompt = session.source_prompt or ""
+
+	session.status = "Clarifying"
+	session.current_phase = "clarifying"
+	session.save(ignore_permissions=True)
+	frappe.db.commit()
+
+	t0 = time.time()
+	catalog = _gather_system_catalog()
+	module_names = list(catalog.keys())
+	duration_ctx = int((time.time() - t0) * 1000)
+	log_build_step(session, stage="context_build", status="Success",
+	               details=f"Catalog summary built ({len(module_names)} modules)",
+	               duration_ms=duration_ctx)
+
+	user_content = (
+		f"User's requirement:\n{prompt.strip()}\n\n"
+		f"Available modules in the system: {', '.join(module_names[:50])}"
+	)
+
+	messages = [
+		{"role": "system", "content": CLARIFICATION_PROMPT},
+		{"role": "user", "content": user_content},
+	]
+
+	t0 = time.time()
+	try:
+		result = _call_openai_chat(messages)
+	except Exception:
+		duration_ai = int((time.time() - t0) * 1000)
+		log_build_step(session, stage="ai_generate", status="Failed",
+		               details=frappe.get_traceback(), duration_ms=duration_ai)
+		session.status = "Failed"
+		session.latest_error = frappe.get_traceback()
+		session.save(ignore_permissions=True)
+		frappe.db.commit()
+		frappe.throw(_("Unable to generate clarifying questions. Please try again."))
+
+	duration_ai = int((time.time() - t0) * 1000)
+	questions = result.get("questions", [])
+
+	log_build_step(session, stage="ai_generate", status="Success",
+	               details=f"Generated {len(questions)} clarifying questions",
+	               payload=result, duration_ms=duration_ai)
+
+	session.clarification_json = json.dumps({"questions": questions}, ensure_ascii=False)
+
+	add_message(session, "user", prompt.strip())
+	questions_text = "Before I generate the plan, I have a few questions to better understand your requirements:"
+	for i, q in enumerate(questions):
+		questions_text += f"\n{i + 1}. {q.get('question', '')}"
+		hint = q.get("hint", "")
+		if hint:
+			questions_text += f" ({hint})"
+	add_message(session, "assistant", questions_text)
+
+	conv = [
+		{"role": "user", "content": prompt.strip()},
+		{"role": "assistant", "content": questions_text},
+	]
+	set_conversation_history(session, conv)
+
+	session.save(ignore_permissions=True)
+	frappe.db.commit()
+
+	return {"questions": questions, "session_name": session.name}
+
+
 # ─── Pipeline: Plan Generation ────────────────────────────────────────────────
 
 
@@ -170,8 +254,16 @@ def run_plan_generation(session) -> dict[str, Any]:
 		f"System Catalog (all existing modules and their DocTypes):\n{catalog_json}"
 	)
 
+	include_wf = bool(session.include_workflow)
+	system_prompt = PASS1_SYSTEM_PROMPT
+	if include_wf:
+		roles = _gather_system_roles()
+		roles_json = json.dumps(roles, ensure_ascii=False)
+		user_content += f"\n\nAvailable System Roles:\n{roles_json}"
+		system_prompt = system_prompt + PASS1_WORKFLOW_ADDENDUM
+
 	messages = [
-		{"role": "system", "content": PASS1_SYSTEM_PROMPT},
+		{"role": "system", "content": system_prompt},
 		{"role": "user", "content": user_content},
 	]
 
@@ -202,13 +294,12 @@ def run_plan_generation(session) -> dict[str, Any]:
 	session.current_plan_json = json.dumps(plan, ensure_ascii=False)
 	session.status = "Planned"
 
-	conv = [
-		{"role": "user", "content": prompt.strip()},
-		{"role": "assistant", "content": summary},
-	]
+	conv = get_conversation_history(session)
+	if not conv:
+		conv = [{"role": "user", "content": prompt.strip()}]
+	conv.append({"role": "assistant", "content": summary})
 	set_conversation_history(session, conv)
 
-	add_message(session, "user", prompt.strip())
 	add_message(session, "assistant", summary)
 
 	session.save(ignore_permissions=True)
@@ -218,6 +309,88 @@ def run_plan_generation(session) -> dict[str, Any]:
 	frappe.db.commit()
 
 	return {"plan": plan, "session_name": session.name}
+
+
+# ─── Pipeline: Variant Plan Generation ───────────────────────────────────────
+
+
+def run_variant_plan_generation(session) -> dict[str, Any]:
+	prompt = session.source_prompt or ""
+	doctype_name = (session.target_doctype_name or "").strip()
+
+	session.status = "Planning"
+	session.current_phase = "plan"
+	session.save(ignore_permissions=True)
+	frappe.db.commit()
+
+	t0 = time.time()
+	catalog = _gather_system_catalog()
+	catalog_json = json.dumps(catalog, ensure_ascii=False)
+	duration_ctx = int((time.time() - t0) * 1000)
+	log_build_step(session, stage="context_build", status="Success",
+	               details=f"Catalog built with {len(catalog)} modules (variants)",
+	               duration_ms=duration_ctx)
+
+	name_instruction = doctype_name if doctype_name else "(suggest an appropriate name based on the use case)"
+	user_content = (
+		f"DocType name: {name_instruction}\n"
+		f"Is Child Table (istable): False\n"
+		f"Use case:\n{prompt.strip()}\n\n"
+		f"System Catalog (all existing modules and their DocTypes):\n{catalog_json}"
+	)
+
+	include_wf = bool(session.include_workflow)
+	variant_prompt = VARIANT_PLAN_PROMPT
+	if include_wf:
+		roles = _gather_system_roles()
+		roles_json = json.dumps(roles, ensure_ascii=False)
+		user_content += f"\n\nAvailable System Roles:\n{roles_json}"
+		variant_prompt = variant_prompt + PASS1_WORKFLOW_ADDENDUM
+
+	messages = [
+		{"role": "system", "content": variant_prompt},
+		{"role": "user", "content": user_content},
+	]
+
+	t0 = time.time()
+	try:
+		result = _call_openai_chat(messages)
+	except Exception:
+		duration_ai = int((time.time() - t0) * 1000)
+		log_build_step(session, stage="ai_generate", status="Failed",
+		               details=frappe.get_traceback(), duration_ms=duration_ai)
+		session.status = "Failed"
+		session.latest_error = frappe.get_traceback()
+		session.save(ignore_permissions=True)
+		frappe.db.commit()
+		frappe.throw(_("Unable to generate plan variants from AI right now. Please try again."))
+
+	duration_ai = int((time.time() - t0) * 1000)
+	variants = result.get("variants", [])
+
+	log_build_step(session, stage="ai_generate", status="Success",
+	               details=f"Generated {len(variants)} plan variants",
+	               payload=result, duration_ms=duration_ai)
+
+	session.current_plan_json = json.dumps({"variants": variants}, ensure_ascii=False)
+	session.status = "Planned"
+
+	summary = "I've generated 3 plan variants for you to choose from: Basic, Intermediate, and Advanced."
+	conv = get_conversation_history(session)
+	if not conv:
+		conv = [{"role": "user", "content": prompt.strip()}]
+	conv.append({"role": "assistant", "content": summary})
+	set_conversation_history(session, conv)
+
+	add_message(session, "assistant", summary)
+
+	session.save(ignore_permissions=True)
+	frappe.db.commit()
+
+	version = create_version(session, "plan", {"variants": variants})
+	frappe.db.commit()
+
+	return {"variants": variants, "session_name": session.name}
 
 
 # ─── Pipeline: Schema Generation ──────────────────────────────────────────────
@@ -236,10 +409,21 @@ def run_schema_generation(session) -> dict[str, Any]:
 	details = _get_doctype_details(ref_names)
 	details_json = json.dumps(details, ensure_ascii=False)
 
+	include_wf = bool(session.include_workflow)
 	system_content = (
 		f"{PASS2_SYSTEM_PROMPT}\n\n"
 		f"Detailed reference DocType metadata:\n{details_json}"
 	)
+
+	if include_wf:
+		ref_roles = [r["name"] for r in (plan.get("referenced_roles") or [])][:10]
+		system_content += WORKFLOW_SCHEMA_ADDENDUM
+		if ref_roles:
+			role_details = _get_role_permission_details(ref_roles)
+			role_details_json = json.dumps(role_details, ensure_ascii=False)
+			system_content += f"\n\nDetailed role permission data for workflow design:\n{role_details_json}"
+	else:
+		system_content += WORKFLOW_DISABLED_NOTE
 
 	ai_messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
 	for msg in conv:
@@ -268,6 +452,9 @@ def run_schema_generation(session) -> dict[str, Any]:
 
 	duration_ai = int((time.time() - t0) * 1000)
 	schema = result.get("schema", result)
+	workflow = result.get("workflow")
+	if workflow:
+		schema["workflow"] = workflow
 	summary = schema.get("summary", "")
 
 	log_build_step(session, stage="ai_generate", status="Success",
@@ -350,6 +537,9 @@ def run_revision(session, user_message: str) -> dict[str, Any]:
 			session.target_doctype_name = revised_name
 	else:
 		updated_data = result.get("schema", result)
+		revised_workflow = result.get("workflow")
+		if revised_workflow:
+			updated_data["workflow"] = revised_workflow
 		session.current_schema_json = json.dumps(updated_data, ensure_ascii=False)
 		revised_name = (updated_data.get("main_doctype", {}).get("name") or "").strip()
 		if revised_name:
@@ -383,10 +573,14 @@ def run_revision(session, user_message: str) -> dict[str, Any]:
 def run_partial_revision(session, target: str, instruction: str) -> dict[str, Any]:
 	schema = json.loads(session.current_schema_json or "{}")
 	child_ref = None
+	is_workflow_target = target == "workflow"
 
 	if target == "main":
 		target_fields = (schema.get("main_doctype") or {}).get("fields", [])
 		target_label = "main DocType fields"
+	elif target == "workflow":
+		target_fields = []
+		target_label = "workflow"
 	elif target.startswith("child:"):
 		child_name = target[len("child:"):]
 		child_ref = next(
@@ -398,18 +592,29 @@ def run_partial_revision(session, target: str, instruction: str) -> dict[str, An
 		target_fields = child_ref.get("fields", [])
 		target_label = f"child table '{child_name}'"
 	else:
-		frappe.throw(_("Invalid target format. Use 'main' or 'child:<name>'."))
+		frappe.throw(_("Invalid target format. Use 'main', 'workflow', or 'child:<name>'."))
+
+	payload: dict[str, Any] = {
+		"full_schema": schema,
+		"target": target_label,
+		"instruction": instruction,
+	}
+	if is_workflow_target:
+		payload["current_workflow"] = schema.get("workflow", {})
+		if session.include_workflow:
+			plan = json.loads(session.current_plan_json or "{}")
+			ref_roles = [r["name"] for r in (plan.get("referenced_roles") or [])][:10]
+			if ref_roles:
+				role_details = _get_role_permission_details(ref_roles)
+				payload["role_permission_details"] = role_details
+	else:
+		payload["current_target_fields"] = target_fields
 
 	ai_messages = [
 		{"role": "system", "content": PARTIAL_REVISION_PROMPT},
 		{
 			"role": "user",
-			"content": json.dumps({
-				"full_schema": schema,
-				"target": target_label,
-				"current_target_fields": target_fields,
-				"instruction": instruction,
-			}, ensure_ascii=False),
+			"content": json.dumps(payload, ensure_ascii=False),
 		},
 	]
 
@@ -427,13 +632,17 @@ def run_partial_revision(session, target: str, instruction: str) -> dict[str, An
 		frappe.throw(_("Unable to process partial revision right now. Please try again."))
 
 	duration_ai = int((time.time() - t0) * 1000)
-	new_fields = result.get("fields", [])
-	sanitized = _sanitize_blueprint({"fields": new_fields})
 
-	if target == "main":
-		schema["main_doctype"]["fields"] = sanitized.get("fields", [])
+	if is_workflow_target:
+		new_workflow = result.get("workflow", {})
+		schema["workflow"] = new_workflow
 	else:
-		child_ref["fields"] = sanitized.get("fields", [])
+		new_fields = result.get("fields", [])
+		sanitized = _sanitize_blueprint({"fields": new_fields})
+		if target == "main":
+			schema["main_doctype"]["fields"] = sanitized.get("fields", [])
+		else:
+			child_ref["fields"] = sanitized.get("fields", [])
 
 	session.current_schema_json = json.dumps(schema, ensure_ascii=False)
 	summary_text = result.get("summary", "Section updated.")
@@ -461,6 +670,78 @@ def run_partial_revision(session, target: str, instruction: str) -> dict[str, An
 	return {"schema": schema, "session_name": session.name}
 
 
+# ─── Workflow Validation ──────────────────────────────────────────────────────
+
+
+def validate_workflow(schema: dict[str, Any], workflow: dict[str, Any]) -> dict[str, Any]:
+	"""Validate a generated workflow against the schema and system state."""
+	warnings: list[dict[str, str]] = []
+
+	if not workflow or not workflow.get("required"):
+		return {"valid": True, "warnings": []}
+
+	states = workflow.get("states") or []
+	transitions = workflow.get("transitions") or []
+	state_names = {s.get("state") for s in states}
+	main = schema.get("main_doctype", {})
+	is_submittable = main.get("is_submittable", False)
+
+	if not states:
+		warnings.append({"stage": "workflow_validation", "message": "Workflow has no states defined"})
+		return {"valid": False, "warnings": warnings}
+
+	seen_states = set()
+	for s in states:
+		sname = s.get("state", "")
+		if sname in seen_states:
+			warnings.append({"stage": "workflow_validation", "message": f"Duplicate state: '{sname}'"})
+		seen_states.add(sname)
+
+	has_draft = any(s.get("doc_status") == 0 or s.get("doc_status") == "0" for s in states)
+	if not has_draft:
+		warnings.append({"stage": "workflow_validation", "message": "No state with doc_status 0 (Draft)"})
+
+	for s in states:
+		doc_status = s.get("doc_status")
+		if doc_status in (1, "1") and not is_submittable:
+			warnings.append({
+				"stage": "workflow_validation",
+				"message": f"State '{s.get('state')}' uses doc_status 1 but DocType is not submittable",
+			})
+
+		role = s.get("allow_edit", "")
+		if role and not frappe.db.exists("Role", role):
+			warnings.append({
+				"stage": "workflow_validation",
+				"message": f"Role '{role}' in state '{s.get('state')}' does not exist",
+			})
+
+	for t in transitions:
+		src = t.get("state", "")
+		dst = t.get("next_state", "")
+		if src not in state_names:
+			warnings.append({
+				"stage": "workflow_validation",
+				"message": f"Transition from '{src}' references non-existent state",
+			})
+		if dst not in state_names:
+			warnings.append({
+				"stage": "workflow_validation",
+				"message": f"Transition to '{dst}' references non-existent state",
+			})
+		role = t.get("allowed", "")
+		if role and not frappe.db.exists("Role", role):
+			warnings.append({
+				"stage": "workflow_validation",
+				"message": f"Role '{role}' in transition '{t.get('action', '')}' does not exist",
+			})
+
+	if not workflow.get("workflow_state_field"):
+		warnings.append({"stage": "workflow_validation", "message": "workflow_state_field is not set"})
+
+	return {"valid": len(warnings) == 0, "warnings": warnings}
+
+
 # ─── Dry-Run Validation ──────────────────────────────────────────────────────
 
 
@@ -469,6 +750,7 @@ def dry_run_validate(schema: dict[str, Any]) -> dict[str, Any]:
 	main = schema.get("main_doctype", {})
 	fields = main.get("fields", [])
 	child_names = [c.get("name") for c in schema.get("child_doctypes", [])]
+	fieldnames = {f.get("fieldname", "") for f in fields if f.get("fieldname")}
 
 	for field in fields:
 		ft = field.get("fieldtype", "")
@@ -491,6 +773,59 @@ def dry_run_validate(schema: dict[str, Any]) -> dict[str, Any]:
 
 	if not fields:
 		warnings.append({"stage": "dry_run", "message": "Main DocType has no fields"})
+
+	if main.get("is_calendar_and_gantt"):
+		has_date = any(
+			f.get("fieldtype") in ("Date", "Datetime")
+			for f in fields
+		)
+		if not has_date:
+			warnings.append({
+				"stage": "dry_run",
+				"message": "is_calendar_and_gantt is true but no Date/Datetime fields found",
+			})
+
+	title_field = main.get("title_field", "")
+	if title_field and title_field not in fieldnames:
+		warnings.append({
+			"stage": "dry_run",
+			"message": f"title_field '{title_field}' not found in fields",
+		})
+
+	search_fields = main.get("search_fields", "")
+	if search_fields:
+		for sf in search_fields.split(","):
+			sf = sf.strip()
+			if sf and sf not in fieldnames:
+				warnings.append({
+					"stage": "dry_run",
+					"message": f"search_fields entry '{sf}' not found in fields",
+				})
+
+	image_field = main.get("image_field", "")
+	if image_field:
+		img_match = next((f for f in fields if f.get("fieldname") == image_field), None)
+		if not img_match:
+			warnings.append({
+				"stage": "dry_run",
+				"message": f"image_field '{image_field}' not found in fields",
+			})
+		elif img_match.get("fieldtype") not in ("Attach Image", "Attach"):
+			warnings.append({
+				"stage": "dry_run",
+				"message": f"image_field '{image_field}' is not an Attach Image field",
+			})
+
+	if main.get("is_tree") and main.get("autoname") == "autoincrement":
+		warnings.append({
+			"stage": "dry_run",
+			"message": "is_tree is incompatible with autoname 'autoincrement'",
+		})
+
+	workflow = schema.get("workflow")
+	if workflow and workflow.get("required"):
+		wf_result = validate_workflow(schema, workflow)
+		warnings.extend(wf_result.get("warnings", []))
 
 	return {"valid": len(warnings) == 0, "warnings": warnings}
 
@@ -603,6 +938,11 @@ def run_execution(session) -> dict[str, Any]:
 	main["module"] = module
 	blueprint = _sanitize_blueprint(main)
 	blueprint["custom"] = 0
+	if session.include_workflow:
+		blueprint["fields"] = [
+			f for f in blueprint.get("fields", [])
+			if f.get("fieldname") != "workflow_state"
+		]
 	duration_norm = int((time.time() - t0) * 1000)
 	log_build_step(session, stage="normalize", status="Success",
 	               details="Main blueprint sanitized", duration_ms=duration_norm)
@@ -617,6 +957,9 @@ def run_execution(session) -> dict[str, Any]:
 		metadata_keys = [
 			"description", "autoname", "issingle", "istable",
 			"is_submittable", "quick_entry", "track_changes", "allow_rename",
+			"is_tree", "is_calendar_and_gantt", "title_field", "search_fields",
+			"sort_field", "sort_order", "show_title_field_in_link", "image_field",
+			"track_seen", "track_views",
 		]
 		for key in metadata_keys:
 			if key in blueprint:
@@ -650,6 +993,98 @@ def run_execution(session) -> dict[str, Any]:
 		session.save(ignore_permissions=True)
 		frappe.db.commit()
 		frappe.throw(_(f"Failed to create DocType '{main_name}'. Check the build log."))
+
+	auto_created["workflows"] = []
+	workflow = schema.get("workflow")
+	if (
+		session.include_workflow
+		and workflow
+		and workflow.get("required")
+	):
+		wf_validation = validate_workflow(schema, workflow)
+		if wf_validation["valid"]:
+			try:
+				for ws in workflow.get("states", []):
+					state_name = ws.get("state", "")
+					if state_name and not frappe.db.exists("Workflow State", state_name):
+						wf_state_doc = frappe.get_doc({
+							"doctype": "Workflow State",
+							"workflow_state_name": state_name,
+							"style": ws.get("style", ""),
+						})
+						wf_state_doc.insert(ignore_permissions=True)
+				frappe.db.commit()
+				log_build_step(session, stage="create_workflow_states", status="Success",
+				               details="Workflow states created/verified")
+
+				for tr in workflow.get("transitions", []):
+					action_name = (tr.get("action") or "").strip()
+					if action_name and not frappe.db.exists("Workflow Action Master", action_name):
+						frappe.get_doc({
+							"doctype": "Workflow Action Master",
+							"workflow_action_name": action_name,
+						}).insert(ignore_permissions=True)
+				frappe.db.commit()
+
+				dt_doc = frappe.get_doc("DocType", main_name)
+				needs_save = False
+				wf_field_idx = None
+				for i, f in enumerate(dt_doc.fields):
+					if f.fieldname == "workflow_state":
+						wf_field_idx = i
+						break
+
+				if wf_field_idx is not None:
+					existing = dt_doc.fields[wf_field_idx]
+					if existing.fieldtype != "Data":
+						existing.fieldtype = "Data"
+						existing.options = ""
+						existing.read_only = 1
+						existing.hidden = 1
+						existing.allow_on_submit = 1
+						existing.no_copy = 1
+						needs_save = True
+				else:
+					dt_doc.append("fields", {
+						"fieldname": "workflow_state",
+						"fieldtype": "Data",
+						"label": "Workflow State",
+						"read_only": 1,
+						"hidden": 1,
+						"allow_on_submit": 1,
+						"no_copy": 1,
+					})
+					needs_save = True
+
+				if needs_save:
+					dt_doc.flags.ignore_links = True
+					dt_doc.save(ignore_permissions=True)
+					frappe.db.commit()
+				log_build_step(session, stage="inject_workflow_field", status="Success",
+				               details="workflow_state field ensured on DocType")
+
+				wf_doc = frappe.new_doc("Workflow")
+				wf_doc.workflow_name = workflow.get("workflow_name", f"{main_name} Workflow")
+				wf_doc.document_type = main_name
+				wf_doc.is_active = 1
+				wf_doc.workflow_state_field = "workflow_state"
+				for state in workflow.get("states", []):
+					wf_doc.append("states", state)
+				for transition in workflow.get("transitions", []):
+					wf_doc.append("transitions", transition)
+				wf_doc.insert(ignore_permissions=True)
+				frappe.db.commit()
+				auto_created["workflows"].append(wf_doc.workflow_name)
+				log_build_step(session, stage="create_workflow", status="Success",
+				               details=f"Created workflow: {wf_doc.workflow_name}")
+			except Exception:
+				log_build_step(session, stage="create_workflow", status="Failed",
+				               details=f"Workflow creation failed:\n{frappe.get_traceback()}")
+				frappe.log_error(title="Workflow Creation Failed", message=frappe.get_traceback())
+		else:
+			wf_warnings = json.dumps(wf_validation.get("warnings", []), ensure_ascii=False)
+			log_build_step(session, stage="workflow_validation", status="Failed",
+			               details=f"Workflow validation failed: {wf_warnings}")
 
 	session.target_doctype_name = main_name
 	session.status = "Applied"
