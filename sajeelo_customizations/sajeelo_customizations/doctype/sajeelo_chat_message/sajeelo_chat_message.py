@@ -1,9 +1,0 @@
-# Copyright (c) 2026, Sajeelo and contributors
-# For license information, please see license.txt
-
-# import frappe
-from frappe.model.document import Document
-
-
-class SajeeloChatMessage(Document):
-	pass
